@@ -16,7 +16,7 @@ anyio==4.14.1
     #   fastapi-m8 (pyproject.toml)
     #   httpx
     #   starlette
-auth-sdk-m8[config,events,fastapi,observability,security]==3.2.1
+auth-sdk-m8[config,events,fastapi,observability,security]==3.2.2
     # via
     #   fastapi-m8
     #   fastapi-m8 (pyproject.toml)
@@ -39,7 +39,7 @@ fastapi==0.139.2
     #   fastapi-m8 (pyproject.toml)
 fastapi-m8[db,mysql,postgres] @ file:///workspace/fastapi-m8
     # via fastapi-m8 (pyproject.toml)
-greenlet==3.5.4
+greenlet==3.5.6
     # via sqlalchemy
 h11==0.16.0
     # via httpcore
@@ -65,7 +65,7 @@ packaging==26.2
     #   fastapi-m8 (pyproject.toml)
 prometheus-client==0.25.0
     # via auth-sdk-m8
-psycopg2-binary==2.9.12
+psycopg2-binary==2.9.13
     # via fastapi-m8
 pycparser==3.0
     # via cffi
@@ -79,11 +79,11 @@ pydantic-core==2.46.4
     # via pydantic
 pydantic-settings==2.14.2
     # via auth-sdk-m8
-pyjwt==2.13.0
+pyjwt==2.15.1
     # via auth-sdk-m8
 pymysql==1.2.0
     # via fastapi-m8
-python-dotenv==1.2.2
+python-dotenv==1.2.4
     # via pydantic-settings
 sqlalchemy==2.0.51
     # via

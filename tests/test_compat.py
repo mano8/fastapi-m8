@@ -152,29 +152,29 @@ def test_assert_compat_45_row_rejects_old_major() -> None:
     _reset_compat()
 
 
-def test_compat_matrix_46_row_keeps_the_45_floor() -> None:
-    """The 4.6 gate is exactly the pyproject auth-sdk-m8 floor (3.2.1)."""
-    assert COMPAT_MATRIX["4.6"] == {"auth-sdk-m8": ">=3.2.1,<4.0.0"}
+def test_compat_matrix_46_row_matches_pyproject_floor() -> None:
+    """The 4.6 gate is exactly the pyproject auth-sdk-m8 floor (3.2.2, 4.6.1)."""
+    assert COMPAT_MATRIX["4.6"] == {"auth-sdk-m8": ">=3.2.2,<4.0.0"}
 
 
 def test_assert_compat_46_row_accepts_the_published_sdk() -> None:
-    """The 4.6 gate accepts auth-sdk-m8 3.2.1, its floor."""
+    """The 4.6 gate accepts auth-sdk-m8 3.2.2, its floor."""
     _reset_compat()
     with (
-        patch("fastapi_m8._compat.__version__", "4.6.0"),
-        patch("fastapi_m8._compat.md.version", return_value="3.2.1"),
+        patch("fastapi_m8._compat.__version__", "4.6.1"),
+        patch("fastapi_m8._compat.md.version", return_value="3.2.2"),
     ):
         _assert_compat()
-    assert _COMPAT_STATE["auth_version"] == "3.2.1"
+    assert _COMPAT_STATE["auth_version"] == "3.2.2"
     _reset_compat()
 
 
 def test_assert_compat_46_row_rejects_old_sdk() -> None:
-    """The 4.6 gate rejects an SDK below the 3.2.1 floor."""
+    """The 4.6 gate rejects an SDK below the 3.2.2 floor."""
     _reset_compat()
     with (
-        patch("fastapi_m8._compat.__version__", "4.6.0"),
-        patch("fastapi_m8._compat.md.version", return_value="3.2.0"),
+        patch("fastapi_m8._compat.__version__", "4.6.1"),
+        patch("fastapi_m8._compat.md.version", return_value="3.2.1"),
     ):
         with pytest.raises(RuntimeError, match="requires auth-sdk-m8"):
             _assert_compat()
