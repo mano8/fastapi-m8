@@ -5,6 +5,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · Versioning: 
 
 ---
 
+## [4.6.1] - 2026-12-01
+
+Maintenance release: raises the `auth-sdk-m8` floor to `3.2.2` and carries the
+CI updates merged since 4.6.0. No API or behaviour change.
+
+### Changed
+
+- `auth-sdk-m8` floor `>=3.2.1` → `>=3.2.2` in `pyproject.toml`, and the
+  `COMPAT_MATRIX` `4.6` row raised in place to match. `auth-sdk-m8` 3.2.2 is
+  dependency maintenance only (no new SDK API).
+- Constraints (`constraints.txt`, `constraints-all.txt`), moved narrowly with
+  `pip-compile --upgrade-package`: `auth-sdk-m8` 3.2.1 → 3.2.2, `pyjwt`
+  2.13.0 → 2.15.1, `python-dotenv` 1.2.2 → 1.2.4, `psycopg2-binary` 2.9.12 →
+  2.9.13, `greenlet` 3.5.4 → 3.5.6; `pyparsing` 3.3.2 → 3.3.3 (dev only).
+- CI: `actions/setup-python` 7.0.0 → 7.1.0, `actions/upload-artifact` 7.0.1 →
+  7.0.2, `actions/download-artifact` 8.0.1 → 8.0.2, `anchore/sbom-action`
+  0.24.2 → 0.24.3, `pypa/gh-action-pypi-publish` pinned to its current
+  `release/v1` commit.
+
+---
+
 ## [4.6.0] - 2026-10-19
 
 Adds the service-client guard a consumer needs when other services, not users,
