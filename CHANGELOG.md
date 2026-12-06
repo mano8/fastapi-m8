@@ -5,6 +5,36 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · Versioning: 
 
 ---
 
+## [4.6.2] - 2026-12-06
+
+Metadata and release-workflow release. No API or behaviour change; the
+`auth-sdk-m8` floor stays `>=3.2.2`.
+
+### Changed
+
+- Licence: `pyproject.toml` declares `license = "Apache-2.0"` and
+  `license-files = ["LICENSE"]` (PEP 639) and drops the `License :: ... MIT`
+  classifier. The `LICENSE` file has always been the Apache-2.0 text; releases
+  up to 4.6.1 also published an MIT classifier, which contradicted it. The
+  declared licence is now Apache-2.0 only, and the wheel carries
+  `License-Expression: Apache-2.0`.
+- CI: the release `sbom` job scans the built wheel installed with its `[all]`
+  extras, not the checkout, and checks the SBOM declares `fastapi-m8` at the
+  tag's version under `Apache-2.0` before attaching it. `pypi-publish` waits
+  for it, so a release whose SBOM fails the check publishes nothing to PyPI.
+- Constraints (`constraints.txt`, `constraints-all.txt`): `auth-sdk-m8`
+  3.2.2 → 3.2.3 (metadata-only release; no dependency moved).
+- CI: `anchore/sbom-action` 0.24.3 → 0.24.4 (the open Dependabot update,
+  folded in because it edits the line the new `sbom` job rewrites).
+
+### Fixed
+
+- The release SBOM listed only GitHub Actions and left the root package at
+  `NOASSERTION`; it now declares the package, its licence and its runtime
+  dependencies.
+
+---
+
 ## [4.6.1] - 2026-12-01
 
 Maintenance release: raises the `auth-sdk-m8` floor to `3.2.2` and carries the
