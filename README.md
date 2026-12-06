@@ -950,6 +950,7 @@ control, and can be broken by an SDK change `fastapi-m8` has already absorbed.
 | `ConsumerScopeError` | `auth_sdk_m8.security.consumer_auth` | Authenticated client lacking a required scope |
 | `INTERNAL_CLIENT_HEADER` | `auth_sdk_m8.security.consumer_auth` | `X-Internal-Client`, the calling service's id |
 | `INTERNAL_TOKEN_HEADER` | `auth_sdk_m8.security.consumer_auth` | `X-Internal-Token`, the calling service's secret |
+| `MAX_DIGESTS_PER_CLIENT` | `auth_sdk_m8.security.consumer_auth` | Most secret digests one client id may hold (`2`: current and next, for a rotation overlap) |
 
 ```python
 from fastapi_m8 import (
@@ -1184,6 +1185,24 @@ Responses:
 
 The guard never logs or echoes the token. It does not accept a JWT: a route
 that also needs a user must add a JWT dependency of its own.
+
+**Rotating a client's secret with no `401` window** (since 4.7.0, auth-sdk-m8
+3.3.0). One client id may hold up to `MAX_DIGESTS_PER_CLIENT` (two) digests:
+pass a **list** of encoded strings for that client, and either secret
+authenticates. A third digest or a repeated one is refused when the registry
+is built. Rotate by adding the new digest beside the old one, restarting,
+switching the client, then removing the old digest and restarting again.
+`registry.overlapping_client_ids` names the clients that still hold two, so a
+service can report an overlap left in place:
+
+```python
+registry = ConsumerCredentialRegistry.from_encoded(
+    {"media-worker": ([old_encoded, new_encoded], ("execute:ocr",))}
+)
+```
+
+A tuple value is always read as `(material, scopes)`, so the two digests go in
+a list.
 
 ---
 
@@ -1489,6 +1508,7 @@ async def test_health(client):
 
 | `fastapi-m8` | `auth-sdk-m8` | Python |
 |---|---|---|
+| `4.7.0` | `>=3.3.0, <4.0.0` | 3.12, 3.13, 3.14 |
 | `4.6.2` | `>=3.2.3, <4.0.0` | 3.12, 3.13, 3.14 |
 | `4.6.1` | `>=3.2.2, <4.0.0` | 3.12, 3.13, 3.14 |
 | `4.6.0` | `>=3.2.1, <4.0.0` | 3.12, 3.13, 3.14 |

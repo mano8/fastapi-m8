@@ -147,6 +147,13 @@ COMPAT_MATRIX: dict[str, dict[str, str]] = {
     # (auth-sdk-m8 3.2.3: licence metadata and release-SBOM fix only — no new
     # SDK API, no source change on either side). See CHANGELOG 4.6.2.
     "4.6": {"auth-sdk-m8": ">=3.2.3,<4.0.0"},
+    # 4.7 (MINOR) re-exports MAX_DIGESTS_PER_CLIENT and requires auth-sdk-m8
+    # 3.3.0, where one service client may hold two secret digests for a
+    # rotation overlap (ConsumerCredential.from_encoded accepts a list of at
+    # most two; overlapping_client_ids reports them). The floor is the
+    # pyproject floor, 3.3.0, the first SDK carrying that API. See CHANGELOG
+    # 4.7.0.
+    "4.7": {"auth-sdk-m8": ">=3.3.0,<4.0.0"},
 }
 
 _EXTRAS = "[config,security,fastapi,observability]"

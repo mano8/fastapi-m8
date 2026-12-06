@@ -5,6 +5,38 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · Versioning: 
 
 ---
 
+## [4.7.0] - 2026-12-06
+
+Minor release: requires `auth-sdk-m8` 3.3.0, where one service client may
+hold two secret digests so its secret is rotated with no `401` window.
+
+### Added
+
+- `MAX_DIGESTS_PER_CLIENT` re-exported from `auth_sdk_m8.security.consumer_auth`
+  (Tier 1, service-client routes).
+- Through the already re-exported `ConsumerCredential` and
+  `ConsumerCredentialRegistry` (auth-sdk-m8 3.3.0): `from_encoded` accepts one
+  encoded digest or a list of at most two per client; a third or a repeated
+  digest is refused when the registry is built; `overlapping_client_ids`
+  names the clients holding two. `build_service_client_guard` needs no change:
+  either secret of an overlap authenticates, and every check still runs the
+  same constant-time comparisons for a known, overlapping or unknown id.
+- `COMPAT_MATRIX` row `4.7`: `auth-sdk-m8>=3.3.0,<4.0.0`.
+
+### Changed
+
+- `auth-sdk-m8` floor `>=3.2.3` → `>=3.3.0` in `pyproject.toml`.
+- Constraints (`constraints.txt`, `constraints-all.txt`): `auth-sdk-m8`
+  3.2.3 → 3.3.0.
+
+### Documentation
+
+- README: *Service-client routes* gains the rotation-overlap procedure; the
+  re-export table lists `MAX_DIGESTS_PER_CLIENT`; the *Compatibility* table
+  gains `4.7.0`.
+
+---
+
 ## [4.6.2] - 2026-12-06
 
 Metadata and release-workflow release. No API or behaviour change; the

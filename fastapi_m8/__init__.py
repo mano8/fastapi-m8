@@ -21,6 +21,7 @@ Tier 1 — service-client routes (other services calling this consumer)::
     from fastapi_m8 import ConsumerCredential, ConsumerCredentialRegistry
     from fastapi_m8 import ConsumerAuthenticationError, ConsumerScopeError
     from fastapi_m8 import INTERNAL_CLIENT_HEADER, INTERNAL_TOKEN_HEADER
+    from fastapi_m8 import MAX_DIGESTS_PER_CLIENT
 
 Tier 1 — auth event stream (fa-auth SSE bridge)::
 
@@ -67,6 +68,7 @@ from auth_sdk_m8.schemas.user import UserModel
 from auth_sdk_m8.security.consumer_auth import (
     INTERNAL_CLIENT_HEADER,
     INTERNAL_TOKEN_HEADER,
+    MAX_DIGESTS_PER_CLIENT,
     ConsumerAuthenticationError,
     ConsumerCredential,
     ConsumerCredentialRegistry,
@@ -213,6 +215,7 @@ __all__ = [
     "ConsumerScopeError",
     "INTERNAL_CLIENT_HEADER",
     "INTERNAL_TOKEN_HEADER",
+    "MAX_DIGESTS_PER_CLIENT",
     # Tier 1 — auth event stream
     "build_event_stream_client",
     "AuthEventStreamClient",
