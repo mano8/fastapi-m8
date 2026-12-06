@@ -312,3 +312,18 @@ print("OK")
             text=True,
         )
         assert result.stdout.strip().endswith("OK"), result.stdout + result.stderr
+
+
+class TestWheelLicenseMetadata:
+    def test_wheel_declares_the_mit_license_expression(
+        self, built_distributions: dict[str, Path]
+    ) -> None:
+        with zipfile.ZipFile(built_distributions["wheel"]) as zf:
+            metadata = next(
+                zf.read(n).decode("utf-8")
+                for n in zf.namelist()
+                if n.endswith(".dist-info/METADATA")
+            )
+        assert "License-Expression: Apache-2.0" in metadata
+        assert "License-File: LICENSE" in metadata
+        assert "License ::" not in metadata
