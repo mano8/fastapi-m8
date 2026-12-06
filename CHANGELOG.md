@@ -8,10 +8,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · Versioning: 
 ## [4.6.2] - 2026-12-06
 
 Metadata and release-workflow release. No API or behaviour change; the
-`auth-sdk-m8` floor stays `>=3.2.2`.
+`auth-sdk-m8` floor is raised to `>=3.2.3`.
 
 ### Changed
 
+- `auth-sdk-m8` floor `>=3.2.2` → `>=3.2.3` in `pyproject.toml`, and the
+  `COMPAT_MATRIX` `4.6` row raised in place to match. `auth-sdk-m8` 3.2.3
+  is licence metadata and release-SBOM only (no new SDK API).
 - Licence: `pyproject.toml` declares `license = "Apache-2.0"` and
   `license-files = ["LICENSE"]` (PEP 639) and drops the `License :: ... MIT`
   classifier. The `LICENSE` file has always been the Apache-2.0 text; releases

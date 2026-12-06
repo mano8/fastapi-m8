@@ -143,11 +143,10 @@ COMPAT_MATRIX: dict[str, dict[str, str]] = {
     # consumer that serves other services authenticates them without importing
     # auth_sdk_m8. Every re-exported name already ships in auth-sdk-m8 3.2.0;
     # the floor is the pyproject floor, 3.2.1. See CHANGELOG.
-    # Floor raised in place to >=3.2.2 with the pyproject floor in 4.6.1
-    # (auth-sdk-m8 3.2.2: dependency maintenance only — pyjwt 2.15.1 and
-    # friends — no new SDK API, no source change on either side). See
-    # CHANGELOG 4.6.1.
-    "4.6": {"auth-sdk-m8": ">=3.2.2,<4.0.0"},
+    # Floor raised in place to >=3.2.3 with the pyproject floor in 4.6.2
+    # (auth-sdk-m8 3.2.3: licence metadata and release-SBOM fix only — no new
+    # SDK API, no source change on either side). See CHANGELOG 4.6.2.
+    "4.6": {"auth-sdk-m8": ">=3.2.3,<4.0.0"},
 }
 
 _EXTRAS = "[config,security,fastapi,observability]"
