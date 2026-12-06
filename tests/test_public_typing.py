@@ -57,6 +57,7 @@ from fastapi_m8 import (
     HealthStatus,
     INTERNAL_CLIENT_HEADER,
     INTERNAL_TOKEN_HEADER,
+    MAX_DIGESTS_PER_CLIENT,
     InternalAuthProvider,
     ResponseMessage,
     ResponseModelBase,
@@ -173,6 +174,8 @@ def use_service_client_guard(app: FastAPI, encoded: str) -> None:
         ConsumerScopeError,
     )
     assert INTERNAL_TOKEN_HEADER and errors
+    max_digests: int = MAX_DIGESTS_PER_CLIENT
+    assert max_digests == 2
 
 
 def use_schema_and_model_primitives() -> tuple[str, bool]:
@@ -233,6 +236,7 @@ _SDK_REEXPORTS: dict[str, str] = {
     "ConsumerScopeError": "auth_sdk_m8.security.consumer_auth",
     "INTERNAL_CLIENT_HEADER": "auth_sdk_m8.security.consumer_auth",
     "INTERNAL_TOKEN_HEADER": "auth_sdk_m8.security.consumer_auth",
+    "MAX_DIGESTS_PER_CLIENT": "auth_sdk_m8.security.consumer_auth",
 }
 
 

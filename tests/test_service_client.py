@@ -202,3 +202,42 @@ def test_an_empty_or_non_string_scope_is_refused(bad: object) -> None:
 def test_the_guard_is_reexported_from_the_package() -> None:
     assert fastapi_m8.build_service_client_guard is build_service_client_guard
     assert "build_service_client_guard" in fastapi_m8.__all__
+
+
+# ── rotation overlap (auth-sdk-m8 3.3.0) ─────────────────────────────────────
+
+
+def test_a_rotation_overlap_authenticates_both_secrets_and_no_other() -> None:
+    old = ConsumerCredential.create("media-worker", _SECRET)
+    new = ConsumerCredential.create("media-worker", _WRONG + "-next")
+    registry = ConsumerCredentialRegistry.from_encoded(
+        {
+            "media-worker": (
+                [old.encoded_secret, new.encoded_secret],
+                ("execute:ocr",),
+            )
+        }
+    )
+    assert registry.overlapping_client_ids == frozenset({"media-worker"})
+    app = FastAPI()
+    guard = build_service_client_guard(registry, required_scopes=("execute:ocr",))
+
+    @app.post("/execute")
+    def route(client_id: str = Depends(guard)) -> dict[str, str]:
+        return {"client_id": client_id}
+
+    client = TestClient(app)
+    for token in (_SECRET, _WRONG + "-next"):
+        response = client.post("/execute", headers=_headers("media-worker", token))
+        assert response.status_code == 200
+    response = client.post("/execute", headers=_headers("media-worker", _WRONG))
+    assert response.status_code == 401
+
+
+def test_more_than_max_digests_is_refused_when_the_registry_is_built() -> None:
+    encoded = [
+        ConsumerCredential.create("media-worker", f"{_SECRET}-{n}").encoded_secret
+        for n in range(fastapi_m8.MAX_DIGESTS_PER_CLIENT + 1)
+    ]
+    with pytest.raises(ValueError, match="between 1 and 2"):
+        ConsumerCredentialRegistry.from_encoded({"media-worker": encoded})

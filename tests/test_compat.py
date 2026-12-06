@@ -181,6 +181,35 @@ def test_assert_compat_46_row_rejects_old_sdk() -> None:
     _reset_compat()
 
 
+def test_compat_matrix_47_row_matches_pyproject_floor() -> None:
+    """The 4.7 gate is exactly the pyproject auth-sdk-m8 floor (3.3.0, 4.7.0)."""
+    assert COMPAT_MATRIX["4.7"] == {"auth-sdk-m8": ">=3.3.0,<4.0.0"}
+
+
+def test_assert_compat_47_row_accepts_the_published_sdk() -> None:
+    """The 4.7 gate accepts auth-sdk-m8 3.3.0, its floor."""
+    _reset_compat()
+    with (
+        patch("fastapi_m8._compat.__version__", "4.7.0"),
+        patch("fastapi_m8._compat.md.version", return_value="3.3.0"),
+    ):
+        _assert_compat()
+    assert _COMPAT_STATE["auth_version"] == "3.3.0"
+    _reset_compat()
+
+
+def test_assert_compat_47_row_rejects_an_sdk_without_the_overlap() -> None:
+    """The 4.7 gate rejects auth-sdk-m8 3.2.3, which holds one digest per id."""
+    _reset_compat()
+    with (
+        patch("fastapi_m8._compat.__version__", "4.7.0"),
+        patch("fastapi_m8._compat.md.version", return_value="3.2.3"),
+    ):
+        with pytest.raises(RuntimeError, match="requires auth-sdk-m8"):
+            _assert_compat()
+    _reset_compat()
+
+
 def test_assert_compat_thread_safe() -> None:
     """Concurrent calls must each see checked=True without racing."""
     _reset_compat()
