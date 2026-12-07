@@ -154,6 +154,12 @@ COMPAT_MATRIX: dict[str, dict[str, str]] = {
     # pyproject floor, 3.3.0, the first SDK carrying that API. See CHANGELOG
     # 4.7.0.
     "4.7": {"auth-sdk-m8": ">=3.3.0,<4.0.0"},
+    # 4.8 requires auth-sdk-m8 3.4.0 (C4): provider ids are an open set
+    # (SessionModel.provider is a ProviderId) and UserModel normalizes the
+    # token's full_name and avatar claims instead of passing any string, so a
+    # token signed with ``avatar: ""`` yields ``avatar=None`` rather than a
+    # value a client refuses. The floor is the pyproject floor. See CHANGELOG.
+    "4.8": {"auth-sdk-m8": ">=3.4.0,<4.0.0"},
 }
 
 _EXTRAS = "[config,security,fastapi,observability]"

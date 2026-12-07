@@ -5,6 +5,38 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · Versioning: 
 
 ---
 
+## [4.8.0] - 2026-12-08
+
+Minor release: requires `auth-sdk-m8` 3.4.0, where
+authentication provider ids are an open set and the token's profile claims are
+normalized (C4).
+
+### Changed
+
+- `UserModel` (through `auth-sdk-m8` 3.4.0) normalizes `full_name` and
+  `avatar` instead of passing any string: `full_name` is stripped, empty →
+  `None`, cut at 100; `avatar` is an absolute `http(s)` URL of at most 255
+  characters, anything else → `None`. Neither ever refuses a token, so a token
+  signed by `fa-auth-m8` 2.4.x with `avatar: ""` authenticates with
+  `avatar=None`. No consumer code change is needed.
+- Provider ids are an open set (`auth_sdk_m8.schemas.base.ProviderId`);
+  `AuthProviderType.PASSWORD` and `.GOOGLE` stay as constants.
+- `auth-sdk-m8` floor `>=3.3.0` → `>=3.4.0` in `pyproject.toml`.
+- Constraints (`constraints.txt`, `constraints-all.txt`): `auth-sdk-m8`
+  3.3.0 → 3.4.0.
+
+### Added
+
+- `COMPAT_MATRIX` row `4.8`: `auth-sdk-m8>=3.4.0,<4.0.0`.
+
+### Documentation
+
+- README: the `UserModel` field table documents the `full_name`/`avatar`
+  normalization and the open provider set; the *Compatibility* table gains
+  `4.8.0`.
+
+---
+
 ## [4.7.0] - 2026-12-06
 
 Minor release: requires `auth-sdk-m8` 3.3.0, where one service client may
