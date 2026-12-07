@@ -175,6 +175,42 @@ async def test_get_current_user_tenant_id_defaults_to_none() -> None:
     assert user.tenant_id is None
 
 
+# ── profile claims normalized (auth-sdk-m8 >= 3.4.0, C4) ──────────────────────
+
+
+@pytest.mark.anyio
+async def test_get_current_user_reads_an_empty_avatar_as_none() -> None:
+    """A token signed by fa-auth-m8 2.4.x with ``avatar: ""`` authenticates.
+
+    The 2.4.x issuer signs ``full_name``/``avatar`` as stored; a consumer
+    normalizes them instead of passing ``""`` to a route or a client.
+    """
+    auth = build_auth_deps(make_settings())
+    user = await auth.get_current_user(make_access_token(avatar="", full_name=""))
+    assert user.avatar is None
+    assert user.full_name is None
+
+
+@pytest.mark.anyio
+async def test_get_current_user_keeps_valid_profile_claims() -> None:
+    """A valid avatar URL and a name pass through, the name stripped."""
+    auth = build_auth_deps(make_settings())
+    user = await auth.get_current_user(
+        make_access_token(avatar="https://cdn.example.com/a.png", full_name=" Ada ")
+    )
+    assert user.avatar == "https://cdn.example.com/a.png"
+    assert user.full_name == "Ada"
+
+
+@pytest.mark.anyio
+async def test_get_current_user_reads_a_bad_avatar_as_none() -> None:
+    """A relative or over-long avatar never refuses the token; it is ``None``."""
+    auth = build_auth_deps(make_settings())
+    for avatar in ("/relative.png", "https://cdn.example.com/" + "a" * 232):
+        user = await auth.get_current_user(make_access_token(avatar=avatar))
+        assert user.avatar is None
+
+
 # ── secure-by-default: RS256 + strict iss/aud binding (F1/F2) ──────────────────
 
 

@@ -827,12 +827,20 @@ The four API-key members are `None` unless `API_KEY_INTROSPECTION_ENABLED=true`.
 |---|---|---|
 | `id` | `uuid.UUID` | User primary key |
 | `email` | `str` | User email |
-| `full_name` | `str \| None` | Display name |
+| `full_name` | `str \| None` | Display name: stripped, at most 100 characters; `None` when the token carries none or an empty one. Since 4.8.0 (`auth-sdk-m8 ≥ 3.4.0`). |
+| `avatar` | `str \| None` | Avatar URL: an absolute `http(s)` URL of at most 255 characters, else `None` (`""`, a relative or `data:` URL never reaches a route). Since 4.8.0 (`auth-sdk-m8 ≥ 3.4.0`). |
 | `role` | `RoleType` | `USER` \| `READER` \| `WRITER` \| `ADMIN` \| `SUPERADMIN` |
 | `is_active` | `bool` | Account active flag |
 | `is_superuser` | `bool` | Superuser flag |
 | `email_verified` | `bool` | Email verification status |
 | `tenant_id` | `uuid.UUID \| None` | Tenant claim (populated when the token carries `tenant_id`; `None` for untenanted/legacy tokens). Requires `auth-sdk-m8 ≥ 1.3.0`. |
+
+`full_name` and `avatar` are cosmetic: they are normalized, never refused, so a
+token an older issuer signed with `avatar: ""` authenticates with
+`avatar=None`. Authentication provider ids are an **open set** since 4.8.0
+(`auth_sdk_m8.schemas.base.ProviderId`, a lower-case id of 2–32 characters):
+compare a provider against the `AuthProviderType` constants (`PASSWORD`,
+`GOOGLE`), never assume those are the only values.
 
 ---
 
@@ -1508,6 +1516,7 @@ async def test_health(client):
 
 | `fastapi-m8` | `auth-sdk-m8` | Python |
 |---|---|---|
+| `4.8.0` | `>=3.4.0, <4.0.0` | 3.12, 3.13, 3.14 |
 | `4.7.0` | `>=3.3.0, <4.0.0` | 3.12, 3.13, 3.14 |
 | `4.6.2` | `>=3.2.3, <4.0.0` | 3.12, 3.13, 3.14 |
 | `4.6.1` | `>=3.2.2, <4.0.0` | 3.12, 3.13, 3.14 |
