@@ -5,6 +5,32 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · Versioning: 
 
 ---
 
+## [4.8.1] - 2026-12-15
+
+Patch release: requires `auth-sdk-m8` 3.4.1, where a settings error never
+prints a configuration value. No API change and nothing new to re-export:
+consumers get it through `ConsumerServiceSettings`, with no `auth_sdk_m8`
+import and no code change.
+
+### Security
+
+- **Settings errors no longer print configuration values** (through
+  `auth-sdk-m8` 3.4.1). `CommonSettings` sets `hide_input_in_errors=True`.
+  `ConsumerServiceSettings` inherits it, and so does a consumer's `Settings`
+  that declares its own `model_config`: pydantic merges configs. Before, a
+  model-level check's error appended the whole settings input, shortened, so
+  a boot error could show the tail of a secret.
+
+### Changed
+
+- `auth-sdk-m8` floor `>=3.4.1,<4.0.0` (`pyproject.toml`); `constraints.txt`
+  and `constraints-all.txt` pin `3.4.1` (its dependency metadata is unchanged
+  from `3.4.0`).
+- `COMPAT_MATRIX` row `4.8` → `auth-sdk-m8>=3.4.1,<4.0.0`; README
+  Compatibility row `4.8.1`.
+
+---
+
 ## [4.8.0] - 2026-12-08
 
 Minor release: requires `auth-sdk-m8` 3.4.0, where

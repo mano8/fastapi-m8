@@ -3,7 +3,14 @@
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from tests.conftest import make_settings
+from fastapi_m8 import ConsumerServiceSettings
+from tests.conftest import (
+    BASE_KWARGS,
+    VALID_KEY,
+    VALID_PASSWORD,
+    IsolatedConsumerSettings,
+    make_settings,
+)
 
 
 def test_consumer_service_settings_defaults() -> None:
@@ -164,3 +171,23 @@ def test_private_auth_validation_error_hides_secret() -> None:
             PRIVATE_API_SECRET=SecretStr(secret),
         )
     assert secret not in str(exc.value)
+
+
+def test_settings_errors_never_print_configured_values() -> None:
+    """auth-sdk-m8 3.4.1: a settings error names the field, never a value.
+
+    ``CommonSettings`` sets ``hide_input_in_errors``. ``ConsumerServiceSettings``
+    and a consumer's subclass that declares its own ``model_config`` (the
+    documented pattern, ``IsolatedConsumerSettings`` here) inherit it, so a
+    consumer gets it from ``fastapi_m8`` alone, with no ``auth_sdk_m8`` import.
+    """
+    assert ConsumerServiceSettings.model_config.get("hide_input_in_errors") is True
+    assert IsolatedConsumerSettings.model_config.get("hide_input_in_errors") is True
+
+    with pytest.raises(ValidationError) as exc:
+        make_settings(TOKEN_MODE="stateful")  # a model-level check
+    message = str(exc.value)
+    assert "INTROSPECTION_URL" in message
+    assert "input_value" not in message
+    for secret in (VALID_KEY, VALID_PASSWORD, BASE_KWARGS["DB_PASSWORD"]):
+        assert secret[-12:] not in message
