@@ -232,19 +232,31 @@ def test_assert_compat_thread_safe() -> None:
 
 
 def test_compat_matrix_48_row_matches_pyproject_floor() -> None:
-    """The 4.8 gate is exactly the pyproject auth-sdk-m8 floor (3.4.0, C4)."""
-    assert COMPAT_MATRIX["4.8"] == {"auth-sdk-m8": ">=3.4.0,<4.0.0"}
+    """The 4.8 gate is exactly the pyproject auth-sdk-m8 floor (3.4.1 since 4.8.1)."""
+    assert COMPAT_MATRIX["4.8"] == {"auth-sdk-m8": ">=3.4.1,<4.0.0"}
 
 
 def test_assert_compat_48_row_accepts_the_open_provider_sdk() -> None:
-    """The 4.8 gate accepts auth-sdk-m8 3.4.0, its floor."""
+    """The 4.8 gate accepts auth-sdk-m8 3.4.1, its floor."""
     _reset_compat()
     with (
-        patch("fastapi_m8._compat.__version__", "4.8.0"),
-        patch("fastapi_m8._compat.md.version", return_value="3.4.0"),
+        patch("fastapi_m8._compat.__version__", "4.8.1"),
+        patch("fastapi_m8._compat.md.version", return_value="3.4.1"),
     ):
         _assert_compat()
-    assert _COMPAT_STATE["auth_version"] == "3.4.0"
+    assert _COMPAT_STATE["auth_version"] == "3.4.1"
+    _reset_compat()
+
+
+def test_assert_compat_48_row_rejects_an_sdk_that_prints_settings_values() -> None:
+    """4.8.1 rejects auth-sdk-m8 3.4.0, whose settings errors print values."""
+    _reset_compat()
+    with (
+        patch("fastapi_m8._compat.__version__", "4.8.1"),
+        patch("fastapi_m8._compat.md.version", return_value="3.4.0"),
+    ):
+        with pytest.raises(RuntimeError, match="requires auth-sdk-m8"):
+            _assert_compat()
     _reset_compat()
 
 
