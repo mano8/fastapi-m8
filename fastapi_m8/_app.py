@@ -39,7 +39,7 @@ from fastapi_m8._health import (
     aggregate,
     run_check,
 )
-from fastapi_m8._issuer import IssuerRequirement
+from fastapi_m8._issuer import IssuerRequirement, raise_minimum
 from fastapi_m8._issuer_gate import IssuerCheckPolicy, check_issuer_compatibility
 from fastapi_m8._version import __version__
 
@@ -197,6 +197,31 @@ def _build_config_health_validator(
     return _validate_config_health
 
 
+def _effective_issuer_requirement(
+    settings: ConsumerServiceSettings,
+    declared: IssuerRequirement | None,
+) -> IssuerRequirement | None:
+    """
+    Apply ``ISSUER_MIN_SUPPORTED_VERSION`` to the declared requirement.
+
+    Raises ``ConfigurationError`` when the override lies outside the declared
+    range. Without a declaration the override has no effect, and says so.
+    """
+    override = settings.ISSUER_MIN_SUPPORTED_VERSION
+    if override is None:
+        return declared
+    if declared is None:
+        logger.warning(
+            "ISSUER_MIN_SUPPORTED_VERSION is set but the service declares no "
+            "IssuerRequirement; it has no effect"
+        )
+        return None
+    try:
+        return raise_minimum(declared, override)
+    except ValueError as exc:
+        raise ConfigurationError(f"ISSUER_MIN_SUPPORTED_VERSION {exc}") from exc
+
+
 def _build_issuer_compat_validator(
     settings: ConsumerServiceSettings,
     requirement: IssuerRequirement | None,
@@ -210,7 +235,11 @@ def _build_issuer_compat_validator(
     a deadline and raises ``IssuerCompatibilityError`` (a
     ``ConfigurationError``) unless the issuer is compatible.
     """
-    policy = IssuerCheckPolicy()
+    policy = IssuerCheckPolicy(
+        deadline_seconds=float(settings.ISSUER_CHECK_DEADLINE_SECONDS),
+        attempt_timeout_seconds=float(settings.ISSUER_CHECK_ATTEMPT_TIMEOUT_SECONDS),
+        allow_unsupported=settings.ALLOW_UNSUPPORTED_ISSUER,
+    )
 
     async def _validate_issuer_compat() -> None:
         await check_issuer_compatibility(settings.JWKS_URI, requirement, policy)
@@ -406,7 +435,11 @@ def _register_health_route(
         return JSONResponse({"status": "ok"})
 
 
-def _register_meta_routes(app: FastAPI, settings: ConsumerServiceSettings) -> None:
+def _register_meta_routes(
+    app: FastAPI,
+    settings: ConsumerServiceSettings,
+    issuer_requirement: IssuerRequirement | None = None,
+) -> None:
     """
     Mount the shared ``/meta`` + ``/ping`` routes (fail-closed at boot).
 
@@ -414,7 +447,9 @@ def _register_meta_routes(app: FastAPI, settings: ConsumerServiceSettings) -> No
     consumer fleet exposes an identical shape and *can't forget* — a consumer
     without valid version/contract settings fails to boot here.
     """
-    mount_service_meta(app, settings.build_service_meta(), prefix=settings.API_PREFIX)
+    mount_service_meta(
+        app, settings.build_service_meta(issuer_requirement), prefix=settings.API_PREFIX
+    )
 
 
 def create_app(
@@ -453,10 +488,11 @@ def create_app(
     _assert_compat()
     h = health or HealthConfig()
     lc = lifecycle or AppLifecycle()
+    issuer_requirement = _effective_issuer_requirement(settings, lc.issuer_requirement)
     checks = list(h.checks or [])
     startup_validators = [
         _build_config_health_validator(settings),
-        _build_issuer_compat_validator(settings, lc.issuer_requirement),
+        _build_issuer_compat_validator(settings, issuer_requirement),
         *(lc.startup_validators or []),
     ]
     app = FastAPI(
@@ -475,7 +511,7 @@ def create_app(
     _register_health_route(
         app, settings.API_PREFIX, checks, h, authorize, service_name, service_version
     )
-    _register_meta_routes(app, settings)
+    _register_meta_routes(app, settings, issuer_requirement)
     app.include_router(router)
     logger.info(
         "fastapi-m8 %s svc=%s v=%s sdk=%s",

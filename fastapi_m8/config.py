@@ -19,9 +19,12 @@ Example::
         )
 """
 
+from typing import Annotated
+
 from auth_sdk_m8.core.config import CommonSettings
 from auth_sdk_m8.core.consumer import ConsumerAuthMixin
 from auth_sdk_m8.core.exceptions import UnsupportedApiKeySchemaVersionError
+from auth_sdk_m8.core.setting_classes import flag, number, text
 from auth_sdk_m8.observability.settings import ObservabilitySettingsMixin
 from auth_sdk_m8.schemas.api_key import (
     API_KEY_INTROSPECTION_SCHEMA_VERSION as _SDK_API_KEY_SCHEMA_VERSION,
@@ -30,9 +33,14 @@ from auth_sdk_m8.schemas.api_key import (
     validate_api_key_introspection_schema_version,
 )
 from auth_sdk_m8.schemas.meta import ServiceContract, ServiceMeta
-from pydantic import Field, HttpUrl, SecretStr, model_validator
+from packaging.version import InvalidVersion, Version
+from pydantic import Field, HttpUrl, SecretStr, field_validator, model_validator
 
 from fastapi_m8._api_key import derive_api_key_introspection_url
+from fastapi_m8._issuer import IssuerRequirement
+
+#: Upper bound on the issuer-check deadline knob (seconds).
+MAX_ISSUER_CHECK_SECONDS = 120
 
 
 class ConsumerServiceSettings(
@@ -224,14 +232,77 @@ class ConsumerServiceSettings(
         ..., description="Compatible contract semver range, e.g. '>=1.0.0 <2.0.0'."
     )
 
-    def build_service_meta(self) -> ServiceMeta:
+    # ── Issuer compatibility gate (startup) ──────────────────────────────────
+    # Read by create_app() when the service declares an IssuerRequirement in
+    # AppLifecycle and JWKS_URI is set. See README, "The startup gate".
+    #
+    # EMERGENCY-ONLY break-glass: start with a WARNING when the issuer's
+    # version is outside the declared range, so a consumer can run while its
+    # issuer is upgraded. It never admits an unreachable, malformed,
+    # unversioned or wrong-identity issuer, and it is never shown on /meta.
+    # Never set it in a tracked env or compose file. Planned for removal in
+    # fastapi-m8 5.0.0.
+    ALLOW_UNSUPPORTED_ISSUER: Annotated[bool, flag()] = False
+    # Raises the lower bound of the declared minimum_supported to this version
+    # (an upgrade floor set from the environment). It must lie inside the
+    # declared range: the environment can raise the floor, never lower it nor
+    # pass the declared upper bound. No effect without a declared requirement.
+    ISSUER_MIN_SUPPORTED_VERSION: Annotated[
+        str | None, text(128, "version", optional=True)
+    ] = None
+    # Wall-clock budget for reading the issuer's /meta at startup, retries and
+    # back-off included, capped at MAX_ISSUER_CHECK_SECONDS; and the timeout
+    # of one attempt, at most the deadline.
+    ISSUER_CHECK_DEADLINE_SECONDS: Annotated[
+        int, number(1, MAX_ISSUER_CHECK_SECONDS)
+    ] = 30
+    ISSUER_CHECK_ATTEMPT_TIMEOUT_SECONDS: Annotated[
+        int, number(1, MAX_ISSUER_CHECK_SECONDS)
+    ] = 5
+
+    @field_validator("ISSUER_MIN_SUPPORTED_VERSION")
+    @classmethod
+    def _validate_issuer_min_supported_version(cls, value: str | None) -> str | None:
+        """Accept only a PEP 440 version; the range check needs the declaration."""
+        if value is None:
+            return None
+        try:
+            Version(value)
+        except InvalidVersion as exc:
+            raise ValueError(
+                "ISSUER_MIN_SUPPORTED_VERSION must be one PEP 440 version, e.g. 2.4.0"
+            ) from exc
+        return value
+
+    @model_validator(mode="after")
+    def _validate_issuer_check_timing(self) -> "ConsumerServiceSettings":
+        """One attempt may not outlast the whole deadline."""
+        if (
+            self.ISSUER_CHECK_ATTEMPT_TIMEOUT_SECONDS
+            > self.ISSUER_CHECK_DEADLINE_SECONDS
+        ):
+            raise ValueError(
+                "CONFIG: ISSUER_CHECK_ATTEMPT_TIMEOUT_SECONDS must not exceed "
+                "ISSUER_CHECK_DEADLINE_SECONDS."
+            )
+        return self
+
+    def build_service_meta(
+        self, issuer_requirement: IssuerRequirement | None = None
+    ) -> ServiceMeta:
         """
         Build the public ``ServiceMeta`` served at ``{API_PREFIX}/meta``.
 
         Fails closed: the required version/contract settings must be present and
         non-empty (``ServiceMeta`` enforces ``min_length=1``) or this raises
         before the app serves traffic.
+
+        With *issuer_requirement* (the effective one, after
+        ``ISSUER_MIN_SUPPORTED_VERSION``), the contract also carries
+        ``issuer_minimum_supported`` and ``issuer_recommended_minimum``. The
+        ``ALLOW_UNSUPPORTED_ISSUER`` state is never published.
         """
+        req = issuer_requirement
         return ServiceMeta(
             service=self.PROJECT_NAME,
             version=self.SERVICE_VERSION,
@@ -240,6 +311,8 @@ class ConsumerServiceSettings(
                 name=self.CONTRACT_NAME or self.PROJECT_NAME,
                 version=self.CONTRACT_VERSION,
                 range=self.CONTRACT_RANGE,
+                issuer_minimum_supported=req.minimum_supported if req else None,
+                issuer_recommended_minimum=req.recommended_minimum if req else None,
             ),
         )
 
