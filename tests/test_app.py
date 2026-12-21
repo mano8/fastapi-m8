@@ -11,7 +11,7 @@ from asgi_lifespan import LifespanManager
 from auth_sdk_m8.core.exceptions import ConfigurationError
 from fastapi import APIRouter
 from httpx import ASGITransport, AsyncClient
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
 from fastapi_m8 import (
     AppLifecycle,
@@ -21,9 +21,11 @@ from fastapi_m8 import (
     HealthStatus,
     create_app,
 )
-from tests.conftest import PRIVATE_API_KEY, make_settings
+from tests.conftest import PRIVATE_API_KEY, make_secret, make_settings
 
 _BASE = {"SET_OPEN_API": False, "SET_DOCS": False, "SET_REDOC": False}
+_HEALTH_CRED = make_secret("health")
+_METRICS_CRED = make_secret("metrics")
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -99,11 +101,9 @@ async def test_health_minimal_body_unauthenticated(test_app) -> None:
 @pytest.mark.anyio
 async def test_health_detail_with_internal_token(test_router: APIRouter) -> None:
     """HEALTH_DETAIL_CREDENTIAL token exposes per-check detail to authorized callers."""
-    s = make_settings(**_BASE, HEALTH_DETAIL_CREDENTIAL="health-detail-secret")
+    s = make_settings(**_BASE, HEALTH_DETAIL_CREDENTIAL=_HEALTH_CRED)
     a = create_app(s, test_router, service_name="test", service_version="1.0.0")
-    async with live_client(
-        a, headers={"X-Internal-Token": "health-detail-secret"}
-    ) as client:
+    async with live_client(a, headers={"X-Internal-Token": _HEALTH_CRED}) as client:
         resp = await client.get("/api/health/")
     body = resp.json()
     assert "fastapi_m8" in body
@@ -113,7 +113,7 @@ async def test_health_detail_with_internal_token(test_router: APIRouter) -> None
 @pytest.mark.anyio
 async def test_health_wrong_token_minimal(test_router: APIRouter) -> None:
     """Wrong X-Internal-Token against HEALTH_DETAIL_CREDENTIAL yields minimal body."""
-    s = make_settings(**_BASE, HEALTH_DETAIL_CREDENTIAL="correcttoken")
+    s = make_settings(**_BASE, HEALTH_DETAIL_CREDENTIAL=_HEALTH_CRED)
     a = create_app(s, test_router)
     async with live_client(a) as client:
         resp = await client.get("/api/health/", headers={"X-Internal-Token": "wrong"})
@@ -155,36 +155,55 @@ async def test_health_private_api_secret_does_not_open_detail(
     assert "fastapi_m8" not in body
 
 
+@pytest.mark.parametrize(
+    ("field", "other"),
+    [
+        ("HEALTH_DETAIL_CREDENTIAL", "PRIVATE_API_SECRET"),
+        ("METRICS_SCRAPE_CREDENTIAL", "PRIVATE_API_SECRET"),
+        ("METRICS_SCRAPE_CREDENTIAL", "HEALTH_DETAIL_CREDENTIAL"),
+        ("HEALTH_DETAIL_CREDENTIAL", "SECRET_KEY"),
+    ],
+)
+def test_secret_reuse_refused_at_construction(field: str, other: str) -> None:
+    """Two secret-class settings sharing a value refuse construction (SV-D4)."""
+    shared = make_secret("shared")
+    with pytest.raises(ValidationError, match="must be distinct") as exc_info:
+        make_settings(**_BASE, **{field: SecretStr(shared), other: SecretStr(shared)})
+    message = str(exc_info.value)
+    assert field in message
+    assert other in message
+    assert shared not in message
+
+
+@pytest.mark.parametrize(
+    ("field", "other"),
+    [
+        ("HEALTH_DETAIL_CREDENTIAL", "PRIVATE_API_SECRET"),
+        ("METRICS_SCRAPE_CREDENTIAL", "PRIVATE_API_SECRET"),
+        ("METRICS_SCRAPE_CREDENTIAL", "HEALTH_DETAIL_CREDENTIAL"),
+        ("HEALTH_DETAIL_CREDENTIAL", "SECRET_KEY"),
+    ],
+)
 @pytest.mark.anyio
-async def test_health_detail_credential_reuse_as_private_secret_rejected(
-    test_router: APIRouter,
+async def test_secret_reuse_is_a_fatal_startup_error(
+    test_router: APIRouter, field: str, other: str
 ) -> None:
-    """HEALTH_DETAIL_CREDENTIAL == PRIVATE_API_SECRET is a fatal startup error."""
+    """A reuse that bypassed validation still stops startup, naming both fields."""
     s = make_settings(
         **_BASE,
         PRIVATE_API_SECRET=SecretStr(PRIVATE_API_KEY),
-        HEALTH_DETAIL_CREDENTIAL=SecretStr(PRIVATE_API_KEY),
+        HEALTH_DETAIL_CREDENTIAL=SecretStr(_HEALTH_CRED),
     )
+    # model_copy does not validate: the boot-time check is the last line.
+    s = s.model_copy(update={field: getattr(s, other)})
     a = create_app(s, test_router)
-    with pytest.raises(ConfigurationError, match="HEALTH_DETAIL_CREDENTIAL"):
+    with pytest.raises(ConfigurationError, match="must not equal") as exc_info:
         async with a.router.lifespan_context(a):
             pass
-
-
-@pytest.mark.anyio
-async def test_metrics_scrape_credential_reuse_as_private_secret_rejected(
-    test_router: APIRouter,
-) -> None:
-    """METRICS_SCRAPE_CREDENTIAL == PRIVATE_API_SECRET is a fatal startup error."""
-    s = make_settings(
-        **_BASE,
-        PRIVATE_API_SECRET=SecretStr(PRIVATE_API_KEY),
-        METRICS_SCRAPE_CREDENTIAL=SecretStr(PRIVATE_API_KEY),
-    )
-    a = create_app(s, test_router)
-    with pytest.raises(ConfigurationError, match="METRICS_SCRAPE_CREDENTIAL"):
-        async with a.router.lifespan_context(a):
-            pass
+    message = str(exc_info.value)
+    assert field in message
+    assert other in message
+    assert getattr(s, other).get_secret_value() not in message
 
 
 @pytest.mark.anyio
@@ -193,8 +212,8 @@ async def test_distinct_credentials_do_not_raise(test_router: APIRouter) -> None
     s = make_settings(
         **_BASE,
         PRIVATE_API_SECRET=SecretStr(PRIVATE_API_KEY),
-        HEALTH_DETAIL_CREDENTIAL=SecretStr("health-secret"),
-        METRICS_SCRAPE_CREDENTIAL=SecretStr("metrics-secret"),
+        HEALTH_DETAIL_CREDENTIAL=SecretStr(_HEALTH_CRED),
+        METRICS_SCRAPE_CREDENTIAL=SecretStr(_METRICS_CRED),
     )
     a = create_app(s, test_router)
     async with a.router.lifespan_context(a):
@@ -269,11 +288,11 @@ async def test_gated_fail_returns_503_with_real_status(test_router: APIRouter) -
         return HealthCheckResult(name="db", status=HealthStatus.FAIL)
 
     a = create_app(
-        make_settings(**_BASE, HEALTH_DETAIL_CREDENTIAL="health-cred"),
+        make_settings(**_BASE, HEALTH_DETAIL_CREDENTIAL=_HEALTH_CRED),
         test_router,
         health=HealthConfig(checks=[bad]),
     )
-    async with live_client(a, headers={"X-Internal-Token": "health-cred"}) as client:
+    async with live_client(a, headers={"X-Internal-Token": _HEALTH_CRED}) as client:
         resp = await client.get("/api/health/")
     assert resp.status_code == 503
     body = resp.json()
@@ -289,11 +308,11 @@ async def test_gated_degraded_returns_real_status(test_router: APIRouter) -> Non
         return HealthCheckResult(name="cache", status=HealthStatus.DEGRADED)
 
     a = create_app(
-        make_settings(**_BASE, HEALTH_DETAIL_CREDENTIAL="health-cred"),
+        make_settings(**_BASE, HEALTH_DETAIL_CREDENTIAL=_HEALTH_CRED),
         test_router,
         health=HealthConfig(checks=[degraded], policy=HealthAggregatePolicy.LENIENT),
     )
-    async with live_client(a, headers={"X-Internal-Token": "health-cred"}) as client:
+    async with live_client(a, headers={"X-Internal-Token": _HEALTH_CRED}) as client:
         resp = await client.get("/api/health/")
     assert resp.status_code == 200
     assert resp.json()["status"] == "degraded"

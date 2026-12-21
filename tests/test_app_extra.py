@@ -12,9 +12,10 @@ from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
 
 from fastapi_m8 import AppLifecycle, HealthConfig, create_app
-from tests.conftest import make_settings
+from tests.conftest import make_secret, make_settings
 
 _BASE = {"SET_OPEN_API": False, "SET_DOCS": False, "SET_REDOC": False}
+_SCRAPE_CRED = make_secret("scrape")
 
 
 def _router() -> APIRouter:
@@ -267,7 +268,7 @@ def test_metrics_route_rejects_missing_bearer_when_credential_set() -> None:
     s = make_settings(
         **_BASE,
         METRICS_ENABLED=True,
-        METRICS_SCRAPE_CREDENTIAL=SecretStr("scrape-secret"),
+        METRICS_SCRAPE_CREDENTIAL=SecretStr(_SCRAPE_CRED),
     )
     with patch("auth_sdk_m8.observability.metrics.setup"):
         app = create_app(s, _router())
@@ -281,7 +282,7 @@ def test_metrics_route_accepts_correct_bearer() -> None:
     s = make_settings(
         **_BASE,
         METRICS_ENABLED=True,
-        METRICS_SCRAPE_CREDENTIAL=SecretStr("scrape-secret"),
+        METRICS_SCRAPE_CREDENTIAL=SecretStr(_SCRAPE_CRED),
     )
     with (
         patch("auth_sdk_m8.observability.metrics.setup"),
@@ -292,7 +293,7 @@ def test_metrics_route_accepts_correct_bearer() -> None:
     ):
         app = create_app(s, _router())
         resp = TestClient(app, raise_server_exceptions=False).get(
-            "/metrics", headers={"Authorization": "Bearer scrape-secret"}
+            "/metrics", headers={"Authorization": f"Bearer {_SCRAPE_CRED}"}
         )
     assert resp.status_code == 200
 
@@ -302,7 +303,7 @@ def test_metrics_route_rejects_wrong_bearer() -> None:
     s = make_settings(
         **_BASE,
         METRICS_ENABLED=True,
-        METRICS_SCRAPE_CREDENTIAL=SecretStr("scrape-secret"),
+        METRICS_SCRAPE_CREDENTIAL=SecretStr(_SCRAPE_CRED),
     )
     with patch("auth_sdk_m8.observability.metrics.setup"):
         app = create_app(s, _router())
