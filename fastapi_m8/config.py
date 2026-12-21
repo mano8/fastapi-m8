@@ -19,12 +19,22 @@ Example::
         )
 """
 
-from typing import Annotated
+import math
+from typing import Annotated, Any, ClassVar
 
 from auth_sdk_m8.core.config import CommonSettings
 from auth_sdk_m8.core.consumer import ConsumerAuthMixin
 from auth_sdk_m8.core.exceptions import UnsupportedApiKeySchemaVersionError
-from auth_sdk_m8.core.setting_classes import flag, number, text
+from auth_sdk_m8.core.setting_classes import (
+    SettingClass,
+    flag,
+    identifier,
+    number,
+    secret_transport,
+    structured_list,
+    text,
+    url,
+)
 from auth_sdk_m8.observability.settings import ObservabilitySettingsMixin
 from auth_sdk_m8.schemas.api_key import (
     API_KEY_INTROSPECTION_SCHEMA_VERSION as _SDK_API_KEY_SCHEMA_VERSION,
@@ -33,6 +43,8 @@ from auth_sdk_m8.schemas.api_key import (
     validate_api_key_introspection_schema_version,
 )
 from auth_sdk_m8.schemas.meta import ServiceContract, ServiceMeta
+from auth_sdk_m8.schemas.shared import ValidationConstants
+from auth_sdk_m8.security.consumer_auth import ConsumerScope
 from packaging.version import InvalidVersion, Version
 from pydantic import Field, HttpUrl, SecretStr, field_validator, model_validator
 
@@ -41,6 +53,32 @@ from fastapi_m8._issuer import IssuerRequirement
 
 #: Upper bound on the issuer-check deadline knob (seconds).
 MAX_ISSUER_CHECK_SECONDS = 120
+
+#: ``TABLES_PREFIX``: a lower-case SQL-safe prefix, 1 to 16 characters (SV-D2).
+TABLES_PREFIX_PATTERN = r"[a-z][a-z0-9_]{0,15}"
+#: ``INTERNAL_CLIENT_ID``: a registry client id (SV-D2, SV-D4).
+CLIENT_ID_PATTERN = r"[a-z][a-z0-9-]{1,62}"
+#: The scopes a consumer may request for a service token: a closed set.
+SERVICE_TOKEN_SCOPE_VALUES = frozenset(str(scope) for scope in ConsumerScope)
+
+
+def seconds(gt: float, le: float) -> SettingClass:
+    """
+    ``number`` for a float duration: finite, above *gt*, at most *le*.
+
+    The SDK's :func:`~auth_sdk_m8.core.setting_classes.number` bounds
+    integers; the consumer's timeouts are fractional seconds.
+    """
+
+    def _check(value: Any) -> None:
+        if not (math.isfinite(value) and gt < value <= le):
+            raise ValueError(f"must be above {gt} and at most {le} seconds")
+
+    return SettingClass("number", "seconds", check=_check)
+
+
+def _is_service_token_scope(value: str) -> bool:
+    return value in SERVICE_TOKEN_SCOPE_VALUES
 
 
 class ConsumerServiceSettings(
@@ -65,10 +103,35 @@ class ConsumerServiceSettings(
     kwargs, and a missing file fails closed at construction. This lets the
     production overlay keep plaintext secrets out of env files with no consumer
     code change (security remediation 6.1).
+
+    **Validation classes (SV-D2).** Every own field declares exactly one
+    validation class next to its definition, as the SDK's classes do; the
+    settings audit (``auth_sdk_m8.testing.settings_audit``) runs over this
+    class in the test suite. Every secret-class value is distinct from every
+    other one (SV-D4), checked by ``CommonSettings`` at construction.
     """
 
-    AUTH_PREFIX: str = "/auth"
-    TABLES_PREFIX: str = "app"
+    # The secret lists equal the classification (SV-F2): the SDK's own,
+    # plus this class's three transport credentials.
+    secret_fields: ClassVar[list[str]] = [
+        *CommonSettings.secret_fields,
+        "PRIVATE_API_SECRET",
+        "HEALTH_DETAIL_CREDENTIAL",
+        "METRICS_SCRAPE_CREDENTIAL",
+    ]
+    secret_keys: ClassVar[list[str]] = [
+        *CommonSettings.secret_keys,
+        "PRIVATE_API_SECRET",
+        "HEALTH_DETAIL_CREDENTIAL",
+        "METRICS_SCRAPE_CREDENTIAL",
+    ]
+
+    AUTH_PREFIX: Annotated[
+        str, identifier(ValidationConstants.URL_PATH_STR_REGEX.pattern, "URL path")
+    ] = "/auth"
+    TABLES_PREFIX: Annotated[str, identifier(TABLES_PREFIX_PATTERN, "table prefix")] = (
+        "app"
+    )
     # ``ALLOWED_HOSTS`` (host allowlist for TrustedHostMiddleware) is owned by
     # ``CommonSettings`` (auth-sdk-m8) — the single source of truth. Unset/empty
     # (default ``None``) = middleware not registered (permissive, safe for dev);
@@ -87,13 +150,14 @@ class ConsumerServiceSettings(
     # optional AuthEventStreamClient built by build_event_stream_client.
     # EVENT_SIGNING_KEY (HMAC verification) is inherited from CommonSettings;
     # INTROSPECTION_URL / PRIVATE_API_SECRET come from ConsumerAuthMixin.
-    EVENT_STREAM_CONNECT_TIMEOUT: float = Field(5.0, gt=0, le=300)
-    EVENT_STREAM_READ_TIMEOUT: float = Field(60.0, gt=0, le=3600)
+    EVENT_STREAM_CONNECT_TIMEOUT: Annotated[float, seconds(0, 300)] = 5.0
+    EVENT_STREAM_READ_TIMEOUT: Annotated[float, seconds(0, 3600)] = 60.0
     # Short-TTL positive validation cache for JTI revocation checks.
     # 0 (default) = disabled; cache per-request HTTP calls to fa-auth are made.
     # Set to e.g. 30 to cache active=True results for 30 s; stream events evict
     # by JTI/user, an unresumable gap flushes all (requires event stream client).
-    REVOCATION_CACHE_TTL_SECONDS: int = Field(0, ge=0)
+    # At most one hour: a longer positive cache would defeat revocation.
+    REVOCATION_CACHE_TTL_SECONDS: Annotated[int, number(0, 3600)] = 0
 
     # ── Per-consumer internal-auth (9.1, consumer side) ──────────────────────
     # Identity this consumer presents on private calls to fa-auth. Unset
@@ -109,7 +173,9 @@ class ConsumerServiceSettings(
     # PRIVATE_API_SECRET then carries *this consumer's* bootstrap secret, and the
     # issuer gates each private route by the credential's granted scope
     # (deny-by-default).
-    INTERNAL_CLIENT_ID: str | None = Field(
+    INTERNAL_CLIENT_ID: Annotated[
+        str | None, identifier(CLIENT_ID_PATTERN, "client id", optional=True)
+    ] = Field(
         None,
         description=(
             "This consumer's X-Internal-Client id for per-consumer private auth. "
@@ -123,7 +189,7 @@ class ConsumerServiceSettings(
     # ``Authorization: Bearer``. Rotation comes for free from the short TTL.
     # False (default) sends the bootstrap X-Internal-Client/X-Internal-Token
     # pair directly on every private call.
-    SERVICE_TOKEN_EXCHANGE_ENABLED: bool = Field(
+    SERVICE_TOKEN_EXCHANGE_ENABLED: Annotated[bool, flag()] = Field(
         False,
         description=(
             "Exchange the bootstrap credential for short-TTL Bearer service "
@@ -132,14 +198,20 @@ class ConsumerServiceSettings(
     )
     # Scopes requested when exchanging for a service token; the issuer narrows to
     # the subset the bootstrap credential was granted. Empty/unset defaults to
-    # ["introspection"] — the only private call fastapi-m8 makes today.
-    SERVICE_TOKEN_SCOPES: list[str] | None = Field(
-        None, description="Scopes to request when minting a service token."
-    )
+    # ["introspection"] — the only private call fastapi-m8 makes today. A
+    # closed set: each entry is a ConsumerScope value. Set as a JSON list.
+    SERVICE_TOKEN_SCOPES: Annotated[
+        list[str] | None,
+        structured_list(
+            _is_service_token_scope,
+            "a ConsumerScope value",
+            max_items=len(SERVICE_TOKEN_SCOPE_VALUES),
+        ),
+    ] = Field(None, description="Scopes to request when minting a service token.")
     # Refresh a cached service token this many seconds before its exp so a call
     # never races expiry.
-    SERVICE_TOKEN_REFRESH_LEEWAY_SECONDS: int = Field(
-        30, ge=0, description="Seconds before exp to refresh a service token."
+    SERVICE_TOKEN_REFRESH_LEEWAY_SECONDS: Annotated[int, number(0, 3600)] = Field(
+        30, description="Seconds before exp to refresh a service token."
     )
 
     # ── Remote API-key principal resolution (§3.12) ──────────────────────────
@@ -152,7 +224,7 @@ class ConsumerServiceSettings(
     # confirmed with the issuer is always a denial, never a downgrade to bare
     # key validity. When this group is enabled and anything it needs is missing,
     # startup fails rather than serving traffic on a half-configured guard.
-    API_KEY_INTROSPECTION_ENABLED: bool = Field(
+    API_KEY_INTROSPECTION_ENABLED: Annotated[bool, flag()] = Field(
         False,
         description=(
             "Enable the remote API-key principal dependencies. Requires "
@@ -161,44 +233,51 @@ class ConsumerServiceSettings(
     )
     # Explicit endpoint; when unset it is derived from INTROSPECTION_URL
     # (…/private/v1/jti-status → …/private/v1/api-keys/introspect).
-    API_KEY_INTROSPECTION_URL: HttpUrl | None = Field(
+    API_KEY_INTROSPECTION_URL: Annotated[HttpUrl | None, url(optional=True)] = Field(
         None,
         description=(
             "Issuer POST /private/v1/api-keys/introspect URL. Unset = derived "
             "from INTROSPECTION_URL."
         ),
     )
-    API_KEY_INTROSPECTION_CONNECT_TIMEOUT: float = Field(2.0, gt=0, le=30)
-    API_KEY_INTROSPECTION_READ_TIMEOUT: float = Field(3.0, gt=0, le=30)
+    API_KEY_INTROSPECTION_CONNECT_TIMEOUT: Annotated[float, seconds(0, 30)] = 2.0
+    API_KEY_INTROSPECTION_READ_TIMEOUT: Annotated[float, seconds(0, 30)] = 3.0
     # Bounds how long a request waits for concurrency capacity before it is shed
     # with a 503 instead of queueing onto an already-saturated issuer.
-    API_KEY_INTROSPECTION_POOL_TIMEOUT: float = Field(2.0, gt=0, le=30)
-    API_KEY_INTROSPECTION_MAX_CONCURRENCY: int = Field(20, ge=1, le=1000)
-    API_KEY_INTROSPECTION_MAX_RESPONSE_BYTES: int = Field(8192, ge=256, le=1_048_576)
+    API_KEY_INTROSPECTION_POOL_TIMEOUT: Annotated[float, seconds(0, 30)] = 2.0
+    API_KEY_INTROSPECTION_MAX_CONCURRENCY: Annotated[int, number(1, 1000)] = 20
+    API_KEY_INTROSPECTION_MAX_RESPONSE_BYTES: Annotated[int, number(256, 1_048_576)] = (
+        8192
+    )
     # The contract version this consumer speaks. An unknown version fails at
     # startup rather than at the first authorization decision.
-    API_KEY_INTROSPECTION_SCHEMA_VERSION: str = Field(
+    API_KEY_INTROSPECTION_SCHEMA_VERSION: Annotated[str, text(32, "version")] = Field(
         _SDK_API_KEY_SCHEMA_VERSION,
         description="API-key introspection contract version to speak.",
     )
-    API_KEY_INTROSPECTION_CIRCUIT_FAILURE_THRESHOLD: int = Field(5, ge=1, le=1000)
-    API_KEY_INTROSPECTION_CIRCUIT_RESET_SECONDS: float = Field(30.0, gt=0, le=3600)
+    API_KEY_INTROSPECTION_CIRCUIT_FAILURE_THRESHOLD: Annotated[int, number(1, 1000)] = 5
+    API_KEY_INTROSPECTION_CIRCUIT_RESET_SECONDS: Annotated[float, seconds(0, 3600)] = (
+        30.0
+    )
 
     # ── Health-detail gating (item 9.3) ──────────────────────────────────────
     # Dedicated credential for the deep-/health detail body gate.  Unset
     # (default) = detail body never shown (fail-closed); callers only see the
     # shallow {"status": "ok/fail"} response.  Set to a long-lived static secret
     # and present it as X-Internal-Token to receive the full per-check breakdown.
-    # Must NOT equal PRIVATE_API_SECRET — accidental reuse is a fatal startup
-    # misconfiguration (checked by _build_config_health_validator on every boot).
-    # Separately rotatable from the private-API bootstrap credential.
-    HEALTH_DETAIL_CREDENTIAL: SecretStr | None = Field(
+    # A transport credential (secret.transport). It must not equal any other
+    # secret of the service — reuse is a fatal misconfiguration (SV-D4),
+    # refused at construction and again on every boot. Separately rotatable
+    # from the private-API bootstrap credential.
+    HEALTH_DETAIL_CREDENTIAL: Annotated[
+        SecretStr | None, secret_transport(optional=True)
+    ] = Field(
         None,
         description=(
             "Optional credential for the /health detail body gate. "
             "When unset, /health returns only the shallow status (fail-closed). "
             "When set, X-Internal-Token must match to receive full detail. "
-            "Must not equal PRIVATE_API_SECRET."
+            "Must not equal any other secret of the service."
         ),
     )
 
@@ -207,7 +286,10 @@ class ConsumerServiceSettings(
     # Set to a long-lived static secret and configure Prometheus
     # ``scrape_configs.authorization.credentials`` to match — guards are
     # constant-time via ``auth_sdk_m8.security.guards.make_scrape_credential_guard``.
-    METRICS_SCRAPE_CREDENTIAL: SecretStr | None = Field(
+    # A transport credential, distinct from every other secret (SV-D4).
+    METRICS_SCRAPE_CREDENTIAL: Annotated[
+        SecretStr | None, secret_transport(optional=True)
+    ] = Field(
         None,
         description=(
             "Optional static bearer credential for the /metrics scrape endpoint. "
@@ -220,15 +302,19 @@ class ConsumerServiceSettings(
     # auth_sdk_m8.controllers.meta). These are **required** so every consumer
     # fails closed at boot if it doesn't declare its identity — clients read
     # /meta pre-auth to assert compatibility. ``/ping`` carries no values.
-    SERVICE_VERSION: str = Field(
+    SERVICE_VERSION: Annotated[str, text(64, "version")] = Field(
         ..., description="Service package version, e.g. '1.0.0'."
     )
-    API_VERSION: str = Field("v1", description="Public API version, e.g. 'v1'.")
-    CONTRACT_NAME: str | None = Field(
+    API_VERSION: Annotated[str, text(32, "version")] = Field(
+        "v1", description="Public API version, e.g. 'v1'."
+    )
+    CONTRACT_NAME: Annotated[str | None, text(128, "name", optional=True)] = Field(
         None, description="Contract name; defaults to PROJECT_NAME when unset."
     )
-    CONTRACT_VERSION: str = Field(..., description="Contract version, e.g. '1.0'.")
-    CONTRACT_RANGE: str = Field(
+    CONTRACT_VERSION: Annotated[str, text(64, "version")] = Field(
+        ..., description="Contract version, e.g. '1.0'."
+    )
+    CONTRACT_RANGE: Annotated[str, text(128, "version range")] = Field(
         ..., description="Compatible contract semver range, e.g. '>=1.0.0 <2.0.0'."
     )
 

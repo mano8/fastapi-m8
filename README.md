@@ -259,7 +259,7 @@ BACKEND_CORS_ORIGINS=http://localhost:3000
 # ACCESS_TOKEN_ALGORITHM defaults to RS256; supply the issuer's public key.
 ACCESS_PUBLIC_KEY_FILE=/opt/keys/access_public.pem
 # JWKS_URI=https://auth.example.com/.well-known/jwks.json   # zero-downtime rotation
-REFRESH_SECRET_KEY=change-me-refresh-32-chars-min
+REFRESH_SECRET_KEY=changethis   # placeholder: refuses startup until replaced
 
 # Strict iss/aud binding is ON by default — both are required at boot.
 TOKEN_ISSUER=https://auth.example.com
@@ -267,11 +267,11 @@ TOKEN_AUDIENCE=item-service
 # Opt out for single-service/dev deployments (then HS256 + ACCESS_SECRET_KEY is enough):
 # TOKEN_STRICT_VALIDATION=false
 # ACCESS_TOKEN_ALGORITHM=HS256
-# ACCESS_SECRET_KEY=change-me-32-chars-minimum
+# ACCESS_SECRET_KEY=changethis
 
 # Event signing is ON by default — SSE payloads from fa-auth are HMAC-signed.
-# DEV-ONLY placeholder — replace with the same value set on fa-auth in staging/production.
-EVENT_SIGNING_KEY=DEV-ONLY-do-not-use-event-signing-key-Aa1!
+# Set the same value as on fa-auth.
+EVENT_SIGNING_KEY=changethis
 # EVENT_SIGNING_ENABLED=false   # opt out only if signing is also disabled on fa-auth
 
 TOKEN_MODE=stateless
@@ -297,7 +297,7 @@ DB_HOST=localhost
 DB_PORT=5432
 DB_DATABASE=items_db
 DB_USER=app_user
-DB_PASSWORD=secret
+DB_PASSWORD=changethis
 ```
 
 Run with:
@@ -312,6 +312,28 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
 All settings inherit from `auth-sdk-m8`'s `CommonSettings`. Every field maps 1:1 to an
 environment variable.
+
+**Validation classes.** Every field of `ConsumerServiceSettings` declares one
+`auth-sdk-m8` validation class next to its definition, and the class drives the
+check at construction:
+
+- **Secrets:** `PRIVATE_API_SECRET`, `HEALTH_DETAIL_CREDENTIAL` and
+  `METRICS_SCRAPE_CREDENTIAL` are `secret.transport`: 32 to 4096 characters of
+  `A-Z a-z 0-9 . _ ~ -`, with an upper, a lower, a digit and one of `. _ ~ -`.
+  Every secret value of the service is distinct from every other one; a reuse
+  refuses construction, naming both fields but never the value.
+- **Identifiers:** `INTERNAL_CLIENT_ID` is a registry client id
+  (`[a-z][a-z0-9-]{1,62}`), `TABLES_PREFIX` a SQL-safe prefix
+  (`[a-z][a-z0-9_]{0,15}`) and `AUTH_PREFIX` a URL path.
+- **Closed set:** `SERVICE_TOKEN_SCOPES` takes only `ConsumerScope` values.
+- **Bounded numbers and text:** every timeout, count and size has an explicit
+  range, and every text field a length bound with no control characters.
+- **Placeholders:** a value containing `changethis` refuses startup in every
+  environment, so a template can never ship as a running configuration.
+
+A service that subclasses `ConsumerServiceSettings` classifies its own fields
+the same way and runs `auth_sdk_m8.testing.settings_audit.assert_settings_audit`
+over its class in its tests.
 
 ### Core / Network
 
@@ -388,7 +410,7 @@ Required only when `TOKEN_MODE=stateful` and `AUTH_SERVICE_ROLE=consumer`.
 | `INTROSPECTION_URL` | Yes | — | `POST` endpoint on auth service for JTI revocation checks, e.g. `http://auth_user_service:8000/user/private/v1/jti-status` |
 | `PRIVATE_API_SECRET` | Yes | — | The credential for private calls. In **legacy** mode it is the single shared secret sent as `X-Internal-Token` (must match auth service); in **per-consumer** mode (see below) it carries *this* consumer's bootstrap secret. |
 | `ACCESS_REVOCATION_FAILURE_MODE` | No | `fail_closed` | `fail_closed` (default, secure — reject tokens when the check is unverifiable, returning **503**) or `fail_open` (accept on network/HTTP error — the opt-out is logged loudly and counted as `revocation_check_failures_total{mode="fail_open"}`). |
-| `REVOCATION_CACHE_TTL_SECONDS` | No | `0` | Short-TTL positive validation cache. `0` (default) disables it — every request calls fa-auth. Set to e.g. `30` to trust an `active=True` result for 30 s, skipping the HTTP round-trip. Entries are tagged with the `auth_generation` fa-auth returned; stream events (`session-revoked`/`user-deleted`) evict affected entries and an unresumable gap flushes all (requires the event-stream client). This TTL is the staleness ceiling — the stream is an accelerator, not the guarantee. |
+| `REVOCATION_CACHE_TTL_SECONDS` | No | `0` | `0`–`3600`. Short-TTL positive validation cache. `0` (default) disables it — every request calls fa-auth. Set to e.g. `30` to trust an `active=True` result for 30 s, skipping the HTTP round-trip. Entries are tagged with the `auth_generation` fa-auth returned; stream events (`session-revoked`/`user-deleted`) evict affected entries and an unresumable gap flushes all (requires the event-stream client). This TTL is the staleness ceiling — the stream is an accelerator, not the guarantee. |
 
 #### Per-consumer internal auth (item 9.1)
 
@@ -413,10 +435,10 @@ untouched.
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `INTERNAL_CLIENT_ID` | No (Yes in prod/strict when `INTROSPECTION_URL` is set) | — | This consumer's `X-Internal-Client` id. Unset = legacy single-secret mode (development-only; rejected under production/strict once `INTROSPECTION_URL` is set); set = per-consumer bootstrap mode. |
+| `INTERNAL_CLIENT_ID` | No (Yes in prod/strict when `INTROSPECTION_URL` is set) | — | This consumer's `X-Internal-Client` id, `[a-z][a-z0-9-]{1,62}`; blank = unset. Unset = legacy single-secret mode (development-only; rejected under production/strict once `INTROSPECTION_URL` is set); set = per-consumer bootstrap mode. |
 | `SERVICE_TOKEN_EXCHANGE_ENABLED` | No | `false` | Exchange the bootstrap credential for short-TTL Bearer service tokens at `{issuer}/private/v1/service-token` (requires `INTERNAL_CLIENT_ID`). |
-| `SERVICE_TOKEN_SCOPES` | No | `["introspection"]` | Scopes requested when minting a service token; fa-auth narrows to the subset the bootstrap credential was granted. |
-| `SERVICE_TOKEN_REFRESH_LEEWAY_SECONDS` | No | `30` | Refresh a cached service token this many seconds before its `exp` so a call never races expiry. |
+| `SERVICE_TOKEN_SCOPES` | No | `["introspection"]` | Scopes requested when minting a service token, as a JSON list; each must be a `ConsumerScope` value (`introspection`, `api-key-introspection`, `event-stream`, `user-create`). fa-auth narrows to the subset the bootstrap credential was granted. |
+| `SERVICE_TOKEN_REFRESH_LEEWAY_SECONDS` | No | `30` | `0`–`3600`. Refresh a cached service token this many seconds before its `exp` so a call never races expiry. |
 
 > **Ordinary expiry never surfaces as a `503`.** The refresh check runs lazily
 > on every call, before the private request is sent: once past
@@ -456,7 +478,7 @@ credential is wrong: that is a `503`, never a `401`.
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `API_KEY_INTROSPECTION_ENABLED` | No | `false` | Enable the remote API-key principal dependencies. Requires `INTERNAL_CLIENT_ID`, `PRIVATE_API_SECRET`, and an endpoint. |
-| `API_KEY_INTROSPECTION_URL` | No | derived | `POST` endpoint, e.g. `http://auth_user_service:8000/user/private/v1/api-keys/introspect`. Unset = derived from `INTROSPECTION_URL`. |
+| `API_KEY_INTROSPECTION_URL` | No | derived | `POST` endpoint, e.g. `http://auth_user_service:8000/user/private/v1/api-keys/introspect`. Unset = derived from `INTROSPECTION_URL`. Plain `http` only to a single-label service name or `localhost`, unless `ALLOW_INTERNAL_HTTP=true`. |
 | `API_KEY_INTROSPECTION_SCHEMA_VERSION` | No | `"1"` | The contract version this consumer speaks. An unknown version fails at startup; a response declaring one fails closed (`503`). |
 | `API_KEY_INTROSPECTION_CONNECT_TIMEOUT` | No | `2.0` | Connection-establishment timeout, seconds. |
 | `API_KEY_INTROSPECTION_READ_TIMEOUT` | No | `3.0` | Response-read timeout, seconds. |
@@ -555,8 +577,8 @@ heartbeats pass through promptly.
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `EVENT_STREAM_CONNECT_TIMEOUT` | No | `5` | Seconds to wait for the initial SSE connection (factory arg). |
-| `EVENT_STREAM_READ_TIMEOUT` | No | `60` | Seconds to wait between SSE frames; keep above fa-auth's heartbeat interval (default 15 s). |
+| `EVENT_STREAM_CONNECT_TIMEOUT` | No | `5` | Above `0`, at most `300`. Seconds to wait for the initial SSE connection (factory arg). |
+| `EVENT_STREAM_READ_TIMEOUT` | No | `60` | Above `0`, at most `3600`. Seconds to wait between SSE frames; keep above fa-auth's heartbeat interval (default 15 s). |
 
 ### Database
 
@@ -568,7 +590,7 @@ heartbeats pass through promptly.
 | `DB_DATABASE` | Yes | — | Database name |
 | `DB_USER` | Yes | — | Database user |
 | `DB_PASSWORD` | Yes | — | Database password |
-| `TABLES_PREFIX` | No | `app` | Table name prefix |
+| `TABLES_PREFIX` | No | `app` | Table name prefix, `[a-z][a-z0-9_]{0,15}` |
 
 ### Redis
 
@@ -605,7 +627,7 @@ which a fleet view reads as `unknown`.
 
 | Variable | Default | Description |
 |---|---|---|
-| `HEALTH_DETAIL_CREDENTIAL` | — | Optional credential for the `/health` detail body gate. When **unset**, `/health` returns a constant `{"status":"ok"}` to all callers (fail-closed liveness response). When set, callers must present `X-Internal-Token: <value>` (constant-time match) to receive the real aggregate status, per-check breakdown, and the correct HTTP code (200 or 503). **Must not equal `PRIVATE_API_SECRET`** — accidental reuse is a fatal startup misconfiguration. Supports `_FILE` mount: set `HEALTH_DETAIL_CREDENTIAL_FILE=/run/secrets/health_cred.txt`. |
+| `HEALTH_DETAIL_CREDENTIAL` | — | Optional credential for the `/health` detail body gate. When **unset**, `/health` returns a constant `{"status":"ok"}` to all callers (fail-closed liveness response). When set, callers must present `X-Internal-Token: <value>` (constant-time match) to receive the real aggregate status, per-check breakdown, and the correct HTTP code (200 or 503). A `secret.transport` value that **must not equal any other secret of the service** — reuse refuses construction. Supports `_FILE` mount: set `HEALTH_DETAIL_CREDENTIAL_FILE=/run/secrets/health_cred.txt`. |
 
 > **Constant ungated body (item 9.4 Design B):** ungated callers always receive
 > `200 {"status":"ok"}` regardless of the real aggregate health (including `degraded`
@@ -615,10 +637,12 @@ which a fleet view reads as `unknown`.
 > per-check detail, and the 503 HTTP code when checks fail. Liveness probes and
 > `{API_PREFIX}/ping` are unaffected.
 
-> **No-reuse enforcement (item 9.3):** at startup, `create_app` asserts that neither
-> `HEALTH_DETAIL_CREDENTIAL` nor `METRICS_SCRAPE_CREDENTIAL` equals `PRIVATE_API_SECRET`.
-> This ensures each credential is independently rotatable — exposing one value cannot open
-> multiple surfaces. The check raises `ConfigurationError` (fail-closed), aborting startup.
+> **No-reuse enforcement (items 9.3, SV-D4):** every secret of the service is distinct:
+> `HEALTH_DETAIL_CREDENTIAL`, `METRICS_SCRAPE_CREDENTIAL`, `PRIVATE_API_SECRET` and the
+> signing keys and passwords. A reuse refuses construction, and `create_app` checks again at
+> startup (raising `ConfigurationError`) for a settings object built without validation.
+> Each credential stays independently rotatable — exposing one value cannot open multiple
+> surfaces.
 
 ### Observability
 
@@ -626,7 +650,7 @@ which a fleet view reads as `unknown`.
 |---|---|---|
 | `METRICS_ENABLED` | `false` | Enable Prometheus metrics middleware and the `/metrics` route |
 | `METRICS_GROUPS` | — | Comma-separated groups: `traffic`, `performance`, `reliability`, `health`, `auth`, or `all` |
-| `METRICS_SCRAPE_CREDENTIAL` | — | Optional static bearer credential for the `/metrics` scrape endpoint. When set, requests must present `Authorization: Bearer <value>` (constant-time match). When unset, `/metrics` relies on network isolation only. **Must not equal `PRIVATE_API_SECRET`**. |
+| `METRICS_SCRAPE_CREDENTIAL` | — | Optional static bearer credential for the `/metrics` scrape endpoint. When set, requests must present `Authorization: Bearer <value>` (constant-time match). When unset, `/metrics` relies on network isolation only. A `secret.transport` value; **must not equal any other secret of the service**. |
 
 > **`/metrics` route:** when `METRICS_ENABLED=true`, `create_app` also registers a
 > `GET /metrics` endpoint (hidden from the schema) rendering the Prometheus registry.
@@ -711,8 +735,8 @@ inherited from `auth-sdk-m8`, and made *fatal* only when pointed at production.
 | `ACCESS_REVOCATION_FAILURE_MODE` | `fail_closed` by default — an unverifiable revocation check returns **503**; `fail_open` is a conscious opt-out, logged loudly and counted (`revocation_check_failures_total{mode="fail_open"}`) | never fatal (it *is* the degradation policy) |
 | `ALLOWED_HOSTS` | inherited from `CommonSettings`; unset = no host check (dev) | unset under `STRICT_PRODUCTION_MODE` (strict fatal); wildcard `*` under strict |
 | `EVENT_SIGNING_ENABLED` / `EVENT_SIGNING_ACCEPT_UNSIGNED` | inherited secure defaults (signing on, unsigned rejected); the gate fires through the consumer's auto-run config-health (item 7.x.1) | `ENABLED=false` under strict; `ACCEPT_UNSIGNED=true` under production or strict |
-| `METRICS_SCRAPE_CREDENTIAL` | unset = `/metrics` relies on network isolation only; set = constant-time `Authorization: Bearer` gate. **Must not equal `PRIVATE_API_SECRET`** (fatal reuse check at startup). | never fatal (network-isolation is a valid posture); reuse of `PRIVATE_API_SECRET` is fatal |
-| `HEALTH_DETAIL_CREDENTIAL` (items 9.3 + 9.4) | unset = `/health` returns a constant `{"status":"ok"}` to all callers (fail-closed liveness; real status never leaked); set = `X-Internal-Token` must match to receive the real aggregate status, per-check breakdown, and correct HTTP code. **Must not equal `PRIVATE_API_SECRET`** (fatal reuse check at startup). | never fatal (no credential = constant liveness response, which is a valid posture); reuse of `PRIVATE_API_SECRET` is fatal |
+| `METRICS_SCRAPE_CREDENTIAL` | unset = `/metrics` relies on network isolation only; set = constant-time `Authorization: Bearer` gate. **Must not equal any other secret** (refused at construction and at startup). | never fatal (network-isolation is a valid posture); reuse of any secret is fatal |
+| `HEALTH_DETAIL_CREDENTIAL` (items 9.3 + 9.4) | unset = `/health` returns a constant `{"status":"ok"}` to all callers (fail-closed liveness; real status never leaked); set = `X-Internal-Token` must match to receive the real aggregate status, per-check breakdown, and correct HTTP code. **Must not equal any other secret** (refused at construction and at startup). | never fatal (no credential = constant liveness response, which is a valid posture); reuse of any secret is fatal |
 | `INTERNAL_CLIENT_ID` (items 9.1 + 11.2b) | unset = legacy single `PRIVATE_API_SECRET` (development-only); set = per-consumer bootstrap / service-token auth on private calls (must be coordinated with the issuer's `PRIVATE_API_CONSUMERS`) | **fatal** under production/strict when `INTROSPECTION_URL` is set but `INTERNAL_CLIENT_ID` is unset; also fatal (any env) when `SERVICE_TOKEN_EXCHANGE_ENABLED=true` without `INTERNAL_CLIENT_ID`, or `INTERNAL_CLIENT_ID` set without `PRIVATE_API_SECRET` |
 | `_FILE` secret mounts | **inherited** from `CommonSettings` — every secret (`PRIVATE_API_SECRET_FILE`, `DB_PASSWORD_FILE`, `METRICS_SCRAPE_CREDENTIAL_FILE`, `HEALTH_DETAIL_CREDENTIAL_FILE`, …) can be sourced from `/run/secrets/*` with no code change | a referenced `<FIELD>_FILE` path is missing (fails closed at construction) |
 

@@ -30,6 +30,9 @@ from tests.conftest import (
 )
 
 _FILE_SECRET = make_secret("internal-from-file")
+_SCRAPE_FILE = make_secret("scrape-from-file")
+_SCRAPE_ENV = make_secret("scrape-from-env")
+_SCRAPE_INIT = make_secret("scrape-from-init")
 
 
 def _make_without(*omit: str, **overrides: object) -> IsolatedConsumerSettings:
@@ -47,13 +50,13 @@ def test_consumer_declared_secret_sourced_from_file(
 ) -> None:
     """A consumer-declared secret reads its ``<FIELD>_FILE`` mount."""
     secret = tmp_path / "scrape_credential"  # type: ignore[operator]
-    secret.write_text("scrape-from-file\n", encoding="utf-8")
+    secret.write_text(f"{_SCRAPE_FILE}\n", encoding="utf-8")
     monkeypatch.setenv("METRICS_SCRAPE_CREDENTIAL_FILE", str(secret))
 
     s = make_settings()
 
     assert s.METRICS_SCRAPE_CREDENTIAL is not None
-    assert s.METRICS_SCRAPE_CREDENTIAL.get_secret_value() == "scrape-from-file"
+    assert s.METRICS_SCRAPE_CREDENTIAL.get_secret_value() == _SCRAPE_FILE
 
 
 def test_consumer_auth_mixin_secret_sourced_from_file(
@@ -89,14 +92,14 @@ def test_file_mount_overrides_plaintext_env(
 ) -> None:
     """``<FIELD>_FILE`` outranks a plaintext env value for the same field."""
     secret = tmp_path / "scrape_credential"  # type: ignore[operator]
-    secret.write_text("from-file\n", encoding="utf-8")
-    monkeypatch.setenv("METRICS_SCRAPE_CREDENTIAL", "from-plain-env")
+    secret.write_text(f"{_SCRAPE_FILE}\n", encoding="utf-8")
+    monkeypatch.setenv("METRICS_SCRAPE_CREDENTIAL", _SCRAPE_ENV)
     monkeypatch.setenv("METRICS_SCRAPE_CREDENTIAL_FILE", str(secret))
 
     s = make_settings()
 
     assert s.METRICS_SCRAPE_CREDENTIAL is not None
-    assert s.METRICS_SCRAPE_CREDENTIAL.get_secret_value() == "from-file"
+    assert s.METRICS_SCRAPE_CREDENTIAL.get_secret_value() == _SCRAPE_FILE
 
 
 def test_init_kwarg_outranks_file_mount(
@@ -104,13 +107,13 @@ def test_init_kwarg_outranks_file_mount(
 ) -> None:
     """Explicit constructor kwargs still win over a ``<FIELD>_FILE`` mount."""
     secret = tmp_path / "scrape_credential"  # type: ignore[operator]
-    secret.write_text("from-file\n", encoding="utf-8")
+    secret.write_text(f"{_SCRAPE_FILE}\n", encoding="utf-8")
     monkeypatch.setenv("METRICS_SCRAPE_CREDENTIAL_FILE", str(secret))
 
-    s = make_settings(METRICS_SCRAPE_CREDENTIAL=SecretStr("from-init"))
+    s = make_settings(METRICS_SCRAPE_CREDENTIAL=SecretStr(_SCRAPE_INIT))
 
     assert s.METRICS_SCRAPE_CREDENTIAL is not None
-    assert s.METRICS_SCRAPE_CREDENTIAL.get_secret_value() == "from-init"
+    assert s.METRICS_SCRAPE_CREDENTIAL.get_secret_value() == _SCRAPE_INIT
 
 
 def test_missing_secret_file_fails_closed(
@@ -133,10 +136,10 @@ def test_file_sourced_secret_is_masked(
 ) -> None:
     """A file-sourced ``SecretStr`` is never rendered in ``repr``."""
     secret = tmp_path / "scrape_credential"  # type: ignore[operator]
-    secret.write_text("super-sensitive\n", encoding="utf-8")
+    secret.write_text(f"{_SCRAPE_FILE}\n", encoding="utf-8")
     monkeypatch.setenv("METRICS_SCRAPE_CREDENTIAL_FILE", str(secret))
 
     s = make_settings()
 
-    assert "super-sensitive" not in repr(s)
-    assert "super-sensitive" not in str(s.METRICS_SCRAPE_CREDENTIAL)
+    assert _SCRAPE_FILE not in repr(s)
+    assert _SCRAPE_FILE not in str(s.METRICS_SCRAPE_CREDENTIAL)

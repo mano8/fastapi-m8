@@ -11,6 +11,26 @@ Minor release in progress (`X21`): requires `auth-sdk-m8` 3.6.0 and its
 `issuer` extra, and adds the consumer-declared issuer requirement. Later
 changes of this release add to this entry; the release dates it.
 
+### Operator action before upgrading
+
+Values that 4.8.x accepted now refuse startup; each refusal names the field,
+never the value. Check every service env before moving to this release:
+
+- `HEALTH_DETAIL_CREDENTIAL` and `METRICS_SCRAPE_CREDENTIAL`, when set, must
+  be `secret.transport` values (32 to 4096 characters of `A-Z a-z 0-9 . _ ~ -`
+  with an upper, a lower, a digit and one of `. _ ~ -`), and distinct from
+  every other secret of the service, signing keys and passwords included.
+- `INTERNAL_CLIENT_ID` must match `[a-z][a-z0-9-]{1,62}`; `TABLES_PREFIX`
+  must match `[a-z][a-z0-9_]{0,15}`; `AUTH_PREFIX` must be a non-empty URL
+  path.
+- `SERVICE_TOKEN_SCOPES` takes only `ConsumerScope` values, as a JSON list.
+- `REVOCATION_CACHE_TTL_SECONDS` and `SERVICE_TOKEN_REFRESH_LEEWAY_SECONDS`
+  are capped at `3600`; the fractional timeouts refuse `nan` and `inf`.
+- `API_KEY_INTROSPECTION_URL` with plain `http` to a dotted host needs
+  `ALLOW_INTERNAL_HTTP=true`; userinfo and fragments are refused.
+- The `auth-sdk-m8` 3.5.0 and 3.6.0 operator actions apply as well (see
+  *Changed*).
+
 ### Added
 
 - **`IssuerRequirement(service, minimum_supported, recommended_minimum=None)`**
@@ -56,6 +76,18 @@ changes of this release add to this entry; the release dates it.
   admits only an issuer version outside the declared range, with a warning,
   and never an unreachable, malformed, unversioned or wrong-identity issuer.
   It never appears on `/meta`. Planned for removal in `5.0.0`.
+- **Every `ConsumerServiceSettings` field has a validation class**
+  (settings-validation `SV4`, auth-sdk-m8 `SV-D2`). The three transport
+  credentials are `secret.transport` and listed in `secret_fields` /
+  `secret_keys`; `INTERNAL_CLIENT_ID`, `TABLES_PREFIX` and `AUTH_PREFIX` are
+  identifiers; `SERVICE_TOKEN_SCOPES` is a closed set; every timeout, count and
+  size is bounded; the `/meta` text fields are bounded and refuse control
+  characters. The SDK's settings audit runs over the class in the test suite.
+- **Secret reuse is refused across the whole service** (`SV-D4`). The
+  startup check that kept `HEALTH_DETAIL_CREDENTIAL` and
+  `METRICS_SCRAPE_CREDENTIAL` apart from `PRIVATE_API_SECRET` now covers every
+  secret-class field; `CommonSettings` already refuses the reuse at
+  construction.
 - The pinned constraints move past published advisories: anyio, certifi,
   cryptography and dnspython (runtime), filelock, msgpack and urllib3 (dev)
   (#64).
@@ -73,6 +105,11 @@ changes of this release add to this entry; the release dates it.
   Compatibility row `4.9.0`.
 - The `COMPAT_MATRIX` install hint names the `events` and `issuer` extras.
 - Test fixtures use distinct secrets of the SDK's `secret.transport` class (#68).
+- `.env.example` and the README quick-start use `changethis` for every secret,
+  with a `# Value:` line stating its class rule; the former `change-me-…` and
+  `DEV-ONLY-…` placeholders were refused by `auth-sdk-m8` 3.5.0 anyway.
+  `SERVICE_TOKEN_SCOPES` is documented as a JSON list, which is how it was
+  always parsed.
 
 ### Fixed
 

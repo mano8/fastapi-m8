@@ -19,6 +19,7 @@ import anyio
 from auth_sdk_m8.controllers.meta import mount_service_meta
 from auth_sdk_m8.core.config import check_config_health
 from auth_sdk_m8.core.exceptions import ConfigurationError
+from auth_sdk_m8.core.setting_classes import SECRET_CLASSES, fields_of_class
 from auth_sdk_m8.security.guards import (
     make_internal_token_authorizer,
     make_scrape_credential_guard,
@@ -158,25 +159,28 @@ def _build_lifespan(
 
 
 def _check_credential_no_reuse(settings: ConsumerServiceSettings) -> None:
-    """Raise ConfigurationError when an operational credential reuses PRIVATE_API_SECRET."""
-    pri = settings.PRIVATE_API_SECRET
-    if pri is None:
-        return
-    pri_val = pri.get_secret_value()
-    health_cred = settings.HEALTH_DETAIL_CREDENTIAL
-    if health_cred and health_cred.get_secret_value() == pri_val:
-        raise ConfigurationError(
-            "CONFIG: HEALTH_DETAIL_CREDENTIAL must not equal PRIVATE_API_SECRET — "
-            "operational credentials must be independently rotatable from the "
-            "private-API bootstrap secret (item 9.3). Set a distinct value."
-        )
-    metrics_cred = settings.METRICS_SCRAPE_CREDENTIAL
-    if metrics_cred and metrics_cred.get_secret_value() == pri_val:
-        raise ConfigurationError(
-            "CONFIG: METRICS_SCRAPE_CREDENTIAL must not equal PRIVATE_API_SECRET — "
-            "operational credentials must be independently rotatable from the "
-            "private-API bootstrap secret (item 9.3). Set a distinct value."
-        )
+    """
+    Raise ConfigurationError when two secret-class settings share a value.
+
+    Every secret-class value of a service is distinct (SV-D4): the private-API
+    bootstrap secret, the operational credentials and the signing keys are
+    each independently rotatable. ``CommonSettings`` refuses a reuse at
+    construction; this boot-time check also covers a settings object built
+    without validation. The message names the fields, never the value.
+    """
+    seen: dict[str, str] = {}
+    for name in fields_of_class(type(settings), *SECRET_CLASSES):
+        value = getattr(settings, name, None)
+        if value is None:
+            continue
+        raw = value.get_secret_value()
+        if raw in seen:
+            raise ConfigurationError(
+                f"CONFIG: {name} must not equal {seen[raw]} — every secret of "
+                "the service must be independently rotatable (SV-D4). Set a "
+                "distinct value."
+            )
+        seen[raw] = name
 
 
 def _build_config_health_validator(
