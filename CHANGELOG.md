@@ -5,6 +5,57 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · Versioning: 
 
 ---
 
+## [4.9.0] - Unreleased
+
+Minor release in progress (`X21`): requires `auth-sdk-m8` 3.6.0 and its
+`issuer` extra, and adds the consumer-declared issuer requirement. Later
+changes of this release add to this entry; the release dates it.
+
+### Added
+
+- **`IssuerRequirement(service, minimum_supported, recommended_minimum=None)`**
+  (`fastapi_m8._issuer`, re-exported). A frozen declaration of the token
+  issuer a consumer accepts: the issuer's service name, a PEP 440 specifier
+  set and an optional recommended version inside it. Construction refuses a
+  wrong type, an empty or spaced name, a name over 64 characters, a field over
+  128 characters, an invalid specifier or version, and a recommendation
+  outside the range. `fastapi-m8` defines no instance and names no issuer: each
+  service declares its own.
+- **`AppLifecycle.issuer_requirement`** (default `None`) carries that
+  declaration into `create_app()`.
+- Re-exports from `auth_sdk_m8.issuer`: `IssuerCompatibility`, `IssuerStatus`,
+  `IssuerCode` and the codes `ISSUER_IDENTITY_MISMATCH`, `ISSUER_META_INVALID`,
+  `ISSUER_META_VERSION_MISSING`, `ISSUER_UNREACHABLE` and
+  `ISSUER_VERSION_UNSUPPORTED`.
+
+### Security
+
+- The pinned constraints move past published advisories: anyio, certifi,
+  cryptography and dnspython (runtime), filelock, msgpack and urllib3 (dev)
+  (#64).
+
+### Changed
+
+- `auth-sdk-m8` floor `>=3.6.0,<4.0.0` with the `issuer` extra
+  (`pyproject.toml`); `constraints.txt` and `constraints-all.txt` pin `3.6.0`.
+  Through 3.5.0 every setting has a validation class: placeholder values,
+  malformed secrets, reused secrets and mistyped environment keys refuse
+  startup. Through 3.6.0 an empty `ALLOWED_HOSTS` refuses startup in
+  production. See the `auth-sdk-m8` 3.5.0 *Operator action before upgrading*
+  list before moving a service to this release.
+- `COMPAT_MATRIX` row `4.9` → `auth-sdk-m8>=3.6.0,<4.0.0`; README
+  Compatibility row `4.9.0`.
+- The `COMPAT_MATRIX` install hint names the `events` and `issuer` extras.
+- Test fixtures use distinct secrets of the SDK's `secret.transport` class (#68).
+
+### Fixed
+
+- `ApiKeyIntrospectionClient` closes the response body iterator when it
+  abandons an oversized reply (`contextlib.aclosing`), instead of leaving it to
+  the garbage collector (#66).
+
+---
+
 ## [4.8.1] - 2026-12-15
 
 Patch release: requires `auth-sdk-m8` 3.4.1, where a settings error never

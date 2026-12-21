@@ -270,3 +270,34 @@ def test_assert_compat_48_row_rejects_an_sdk_without_profile_normalization() -> 
         with pytest.raises(RuntimeError, match="requires auth-sdk-m8"):
             _assert_compat()
     _reset_compat()
+
+
+def test_compat_matrix_49_row_matches_pyproject_floor() -> None:
+    """The 4.9 gate is exactly the pyproject auth-sdk-m8 floor (3.6.0)."""
+    assert COMPAT_MATRIX["4.9"] == {"auth-sdk-m8": ">=3.6.0,<4.0.0"}
+
+
+def test_assert_compat_49_row_accepts_the_fail_closed_hosts_sdk() -> None:
+    """The 4.9 gate accepts auth-sdk-m8 3.6.0, its floor."""
+    _reset_compat()
+    with (
+        patch("fastapi_m8._compat.__version__", "4.9.0"),
+        patch("fastapi_m8._compat.md.version", return_value="3.6.0"),
+    ):
+        _assert_compat()
+    assert _COMPAT_STATE["auth_version"] == "3.6.0"
+    _reset_compat()
+
+
+@pytest.mark.parametrize("sdk", ["3.5.0", "3.4.1"])
+def test_assert_compat_49_row_rejects_an_sdk_below_the_floor(sdk: str) -> None:
+    """4.9 rejects 3.5.0 (empty production ALLOWED_HOSTS only warns) and 3.4.1
+    (no issuer verdict, no settings validation classes)."""
+    _reset_compat()
+    with (
+        patch("fastapi_m8._compat.__version__", "4.9.0"),
+        patch("fastapi_m8._compat.md.version", return_value=sdk),
+    ):
+        with pytest.raises(RuntimeError, match=r"auth-sdk-m8\[.*issuer\]"):
+            _assert_compat()
+    _reset_compat()

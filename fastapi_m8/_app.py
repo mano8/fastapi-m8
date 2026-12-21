@@ -39,6 +39,7 @@ from fastapi_m8._health import (
     aggregate,
     run_check,
 )
+from fastapi_m8._issuer import IssuerRequirement
 from fastapi_m8._version import __version__
 
 if TYPE_CHECKING:
@@ -103,6 +104,9 @@ class AppLifecycle:
         Receives the fully-wired app for static additions.
     lifespan_extras
         Async context manager run inside the managed lifespan.
+    issuer_requirement
+        The token issuer this consumer accepts, declared in the consumer's
+        own code. ``None`` declares none.
 
     """
 
@@ -111,6 +115,7 @@ class AppLifecycle:
     startup_validators: list[StartupValidator] | None = None
     configure: Callable[[FastAPI], None] | None = None
     lifespan_extras: Callable | None = None
+    issuer_requirement: IssuerRequirement | None = None
 
 
 def _mark_ready(app: FastAPI) -> None:
