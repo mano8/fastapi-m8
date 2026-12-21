@@ -91,6 +91,17 @@ jobs:
       - name: Run pip-audit (dependency vulnerability scan)
         run: pip-audit
 
+      # The step above audits what resolves newest today. constraints.txt and
+      # constraints-all.txt pin exact versions that later installs reuse, and
+      # a pin never moves on its own, so audit the pins too. pip-audit refuses
+      # extras and the local file:// line in a requirements file: strip both.
+      - name: Run pip-audit (pinned constraints)
+        run: |
+          for f in constraints.txt constraints-all.txt; do
+            sed -E 's/^([A-Za-z0-9_.-]+)\[[^]]*\]==/\1==/; /file:\/\//d' "$f" > "$RUNNER_TEMP/$f"
+            pip-audit --no-deps --disable-pip -r "$RUNNER_TEMP/$f"
+          done
+
   test:
     runs-on: ubuntu-latest
     strategy:

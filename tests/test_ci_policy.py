@@ -70,6 +70,15 @@ def test_ci_yaml_has_secret_scan_job() -> None:
     assert "secret-scan" in wf["jobs"], "CI.yaml must include a secret-scan job."
 
 
+def test_ci_yaml_audits_the_pinned_constraints() -> None:
+    """The security job audits both constraint files, not only the newest resolve."""
+    steps = _load_yaml(CI_YAML)["jobs"]["security"]["steps"]
+    runs = "\n".join(str(step.get("run", "")) for step in steps)
+    assert "pip-audit --no-deps --disable-pip -r" in runs
+    for name in ("constraints.txt", "constraints-all.txt"):
+        assert name in runs, f"CI.yaml security job must pip-audit {name}."
+
+
 def test_ci_yaml_actions_are_sha_pinned() -> None:
     """Every action reference in CI.yaml must be pinned to a full 40-char commit SHA."""
     refs = _action_refs(CI_YAML)
