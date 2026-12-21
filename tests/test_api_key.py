@@ -344,6 +344,29 @@ async def test_oversized_response_is_abandoned() -> None:
     await client.close()
 
 
+async def test_oversized_response_closes_the_body_iterator(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Abandoning an oversized reply closes the body iterator, not the GC."""
+    iterators: list = []
+    original = httpx.Response.aiter_bytes
+
+    def spy(self: httpx.Response, *args: object, **kwargs: object):  # type: ignore[no-untyped-def]
+        iterator = original(self, *args, **kwargs)  # type: ignore[arg-type]
+        iterators.append(iterator)
+        return iterator
+
+    monkeypatch.setattr(httpx.Response, "aiter_bytes", spy)
+    client = _make_client(
+        lambda _r: httpx.Response(200, content=b"x" * 5000), max_response_bytes=256
+    )
+    with pytest.raises(ApiKeyIntrospectionError, match="response_too_large"):
+        await client.introspect(SecretStr(RAW_KEY))
+    await client.close()
+    assert iterators
+    assert all(iterator.ag_frame is None for iterator in iterators)
+
+
 # ── transport failures and the pre-transmission-only retry rule ───────────────
 
 
