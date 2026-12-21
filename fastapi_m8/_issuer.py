@@ -8,7 +8,7 @@ version of its own and defines no instance: the consumer declares the values
 in its own code.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final
 
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
@@ -112,3 +112,49 @@ class IssuerRequirement:
         _check_service(self.service)
         specifier = _parse_minimum(self.minimum_supported)
         _check_recommended(self.recommended_minimum, specifier)
+
+
+#: Specifier operators that set a lower bound; ``raise_minimum`` replaces them.
+_LOWER_BOUND_OPERATORS: Final = frozenset({">=", ">"})
+
+
+def raise_minimum(requirement: IssuerRequirement, minimum: str) -> IssuerRequirement:
+    """
+    Return *requirement* with its lower bound raised to *minimum*.
+
+    This is how ``ISSUER_MIN_SUPPORTED_VERSION`` applies: the environment may
+    raise the declared floor, never lower it nor lift it past the declared
+    upper bound. The ``>=``/``>`` specifiers are replaced by ``>=minimum``;
+    every other specifier (upper bounds, exclusions) is kept. A
+    ``recommended_minimum`` below the new floor moves up to it.
+
+    Raises
+    ------
+    ValueError
+        *minimum* is not a PEP 440 version, or lies outside the declared
+        ``minimum_supported``.
+
+    """
+    if len(minimum) > MAX_VERSION_FIELD_CHARS:
+        raise ValueError(f"must be at most {MAX_VERSION_FIELD_CHARS} characters")
+    try:
+        floor = Version(minimum)
+    except InvalidVersion as exc:
+        raise ValueError("is not a PEP 440 version") from exc
+    declared = SpecifierSet(requirement.minimum_supported)
+    if not declared.contains(floor, prereleases=True):
+        raise ValueError(
+            f"{str(floor)!r} lies outside the declared minimum_supported "
+            f"{requirement.minimum_supported!r}; it may only raise the floor"
+        )
+    kept = sorted(str(s) for s in declared if s.operator not in _LOWER_BOUND_OPERATORS)
+    recommended = requirement.recommended_minimum
+    if recommended is not None and Version(recommended) < floor:
+        recommended = str(floor)
+    # replace() derives from the consumer's own declaration and re-runs its
+    # validation; the platform still builds no requirement of its own (E25).
+    return replace(
+        requirement,
+        minimum_supported=",".join([f">={floor}", *kept]),
+        recommended_minimum=recommended,
+    )

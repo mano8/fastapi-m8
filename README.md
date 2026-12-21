@@ -583,6 +583,24 @@ do not connect to Redis directly.
 | `REDIS_PASSWORD` | Redis password |
 | `REDIS_SSL` | Enable TLS (`true`/`false`, default `false`) |
 
+### Issuer Compatibility Gate
+
+Read by `create_app()` only when the service declares an `IssuerRequirement`
+(`AppLifecycle.issuer_requirement`) and sets `JWKS_URI`. See *The startup
+gate* under `create_app()`.
+
+| Variable | Default | Description |
+|---|---|---|
+| `ISSUER_MIN_SUPPORTED_VERSION` | — | One PEP 440 version that replaces the lower bound of the declared `minimum_supported`, for example `2.4.0` turns `>=2.2.0,<3.0.0` into `>=2.4.0,<3.0.0`. It must lie inside the declared range: the environment can raise the floor, never lower it or pass the upper bound, else `create_app()` raises `ConfigurationError`. A `recommended_minimum` below it moves up to it. No effect (one warning) without a declared requirement. |
+| `ISSUER_CHECK_DEADLINE_SECONDS` | `30` | Wall-clock budget for reading the issuer's `/meta`, retries and back-off included. `1` to `120`. |
+| `ISSUER_CHECK_ATTEMPT_TIMEOUT_SECONDS` | `5` | Timeout of one `/meta` request. `1` to the deadline. |
+| `ALLOW_UNSUPPORTED_ISSUER` | `false` | **Emergency break-glass.** Downgrades only `issuer-version-unsupported` to a warning so a service can run while its issuer is upgraded. An unreachable, malformed, unversioned or wrong-identity issuer still refuses startup. Never published on `/meta`; never set it in a tracked env or compose file. **Planned for removal in `5.0.0`.** |
+
+The consumer's own `/meta` publishes the **effective** requirement (after
+`ISSUER_MIN_SUPPORTED_VERSION`) as `contract.issuer_minimum_supported` and
+`contract.issuer_recommended_minimum`. Without a declaration both are absent,
+which a fleet view reads as `unknown`.
+
 ### Health Detail Gating (items 9.3 + 9.4)
 
 | Variable | Default | Description |

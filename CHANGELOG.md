@@ -29,6 +29,16 @@ changes of this release add to this entry; the release dates it.
   `ISSUER_VERSION_UNSUPPORTED`.
 - **`IssuerCompatibilityError`**, a `ConfigurationError` carrying the verdict
   `code` and the full `verdict`.
+- **Issuer settings** (`T9`): `ISSUER_MIN_SUPPORTED_VERSION` raises the
+  declared floor from the environment (never lowers it, never passes the
+  upper bound; `create_app()` raises `ConfigurationError` otherwise);
+  `ISSUER_CHECK_DEADLINE_SECONDS` (default `30`, capped at `120`) and
+  `ISSUER_CHECK_ATTEMPT_TIMEOUT_SECONDS` (default `5`, at most the deadline);
+  `ALLOW_UNSUPPORTED_ISSUER` (below).
+- **Consumer `/meta`** publishes the effective requirement as
+  `contract.issuer_minimum_supported` and
+  `contract.issuer_recommended_minimum` when one is declared;
+  `build_service_meta()` takes the requirement as an optional argument.
 
 ### Security
 
@@ -42,6 +52,10 @@ changes of this release add to this entry; the release dates it.
   `IssuerCompatibilityError` on any other outcome. A service that declares
   nothing keeps starting and logs `issuer-requirement-undeclared` when
   `JWKS_URI` is set; `JWKS_URI` unset logs `issuer-check-skipped`.
+- **`ALLOW_UNSUPPORTED_ISSUER`** (default `false`): emergency-only. It
+  admits only an issuer version outside the declared range, with a warning,
+  and never an unreachable, malformed, unversioned or wrong-identity issuer.
+  It never appears on `/meta`. Planned for removal in `5.0.0`.
 - The pinned constraints move past published advisories: anyio, certifi,
   cryptography and dnspython (runtime), filelock, msgpack and urllib3 (dev)
   (#64).
