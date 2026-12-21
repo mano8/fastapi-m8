@@ -16,7 +16,7 @@ from fastapi_m8._internal_auth import (
     ServiceTokenInternalAuth,
     _StaticInternalAuth,
 )
-from tests.conftest import make_settings
+from tests.conftest import PRIVATE_API_KEY, make_settings
 
 
 async def _noop_event(event: AuthStreamEvent) -> None:  # pragma: no cover - stub
@@ -32,7 +32,7 @@ def _stateful_settings(**overrides: object):
     return make_settings(
         TOKEN_MODE="stateful",
         INTROSPECTION_URL="http://auth:8000/user/private/v1/jti-status",
-        PRIVATE_API_SECRET=SecretStr("supersecret"),
+        PRIVATE_API_SECRET=SecretStr(PRIVATE_API_KEY),
         **overrides,
     )
 
@@ -87,7 +87,7 @@ def test_build_event_stream_client_legacy_provider_headers() -> None:
     settings = _stateful_settings()
     client = build_event_stream_client(settings, on_event=_noop_event, on_gap=_noop_gap)
     headers = asyncio.run(client._auth.headers())
-    assert headers == {"X-Internal-Token": "supersecret"}
+    assert headers == {"X-Internal-Token": PRIVATE_API_KEY}
 
 
 def test_build_event_stream_client_bootstrap_provider() -> None:
@@ -100,7 +100,7 @@ def test_build_event_stream_client_bootstrap_provider() -> None:
     headers = asyncio.run(client._auth.headers())
     assert headers == {
         "X-Internal-Client": "media-svc",
-        "X-Internal-Token": "supersecret",
+        "X-Internal-Token": PRIVATE_API_KEY,
     }
 
 

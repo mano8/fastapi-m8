@@ -25,11 +25,26 @@ from pydantic_settings import SettingsConfigDict
 
 from fastapi_m8.config import ConsumerServiceSettings
 
-# A strong test key outside auth-sdk-m8's forbidden dev-placeholder set
-# (the old "Abcdef-1234…" literal is now rejected in production by the SA.3
-# guard shipped in auth-sdk-m8 1.2.0). Satisfies SECRET_KEY_REGEX.
-VALID_KEY = "Fastapi-M8-Test_Key-2026_xyz-abc-9!"
+
+def make_secret(label: str) -> str:
+    """Return a distinct test value of auth-sdk-m8's ``secret.transport`` class.
+
+    32 to 4096 characters from ``A-Z a-z 0-9 . _ ~ -`` with an upper, a lower,
+    a digit and one of ``. _ ~ -`` (auth-sdk-m8 3.5.0). Every secret of a
+    settings instance must be distinct (SV-D4), so each field takes its own
+    *label*.
+    """
+    return f"Fm8-Test_Key.2026-{label}-abcdefghijkl"
+
+
+# Outside auth-sdk-m8's forbidden dev-placeholder set and distinct per field.
+VALID_KEY = make_secret("secret")
+ACCESS_KEY = make_secret("access")
+REFRESH_KEY = make_secret("refresh")
+EVENT_KEY = make_secret("event")
+PRIVATE_API_KEY = make_secret("private-api")
 VALID_PASSWORD = "ValidPass1!"
+REDIS_TEST_PASSWORD = "ValidRedis1!"
 
 # Secure-by-default token binding — both services must agree on these values.
 TOKEN_ISSUER = "https://auth.test"
@@ -76,13 +91,13 @@ BASE_KWARGS: dict = {
     "FRONTEND_HOST": "http://localhost:3000",
     "BACKEND_CORS_ORIGINS": "http://localhost:3000",
     "SECRET_KEY": VALID_KEY,
-    "ACCESS_SECRET_KEY": VALID_KEY,
-    "REFRESH_SECRET_KEY": VALID_KEY,
+    "ACCESS_SECRET_KEY": ACCESS_KEY,
+    "REFRESH_SECRET_KEY": REFRESH_KEY,
     # Secure-by-default (auth-sdk-m8>=1.0.0): RS256 + strict iss/aud + signed events.
     "ACCESS_PUBLIC_KEY_FILE": PUBLIC_KEY_FILE,
     "TOKEN_ISSUER": TOKEN_ISSUER,
     "TOKEN_AUDIENCE": TOKEN_AUDIENCE,
-    "EVENT_SIGNING_KEY": VALID_KEY,
+    "EVENT_SIGNING_KEY": EVENT_KEY,
     "DB_HOST": "localhost",
     "DB_PORT": 3306,
     "DB_DATABASE": "testdb",
@@ -91,7 +106,7 @@ BASE_KWARGS: dict = {
     "REDIS_HOST": "localhost",
     "REDIS_PORT": 6379,
     "REDIS_USER": "redisuser",
-    "REDIS_PASSWORD": VALID_PASSWORD,
+    "REDIS_PASSWORD": REDIS_TEST_PASSWORD,
     "AUTH_SERVICE_ROLE": "consumer",
     "TOKEN_MODE": "stateless",
     "AUTH_PREFIX": "/auth",
@@ -173,5 +188,5 @@ def stateful_settings() -> IsolatedConsumerSettings:
     return make_settings(
         TOKEN_MODE="stateful",
         INTROSPECTION_URL="http://auth:8000/user/private/v1/jti-status",
-        PRIVATE_API_SECRET=SecretStr("supersecret"),
+        PRIVATE_API_SECRET=SecretStr(PRIVATE_API_KEY),
     )

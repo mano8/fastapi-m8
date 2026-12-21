@@ -21,7 +21,7 @@ from fastapi_m8 import (
     HealthStatus,
     create_app,
 )
-from tests.conftest import make_settings
+from tests.conftest import PRIVATE_API_KEY, make_settings
 
 _BASE = {"SET_OPEN_API": False, "SET_DOCS": False, "SET_REDOC": False}
 
@@ -145,10 +145,10 @@ async def test_health_private_api_secret_does_not_open_detail(
     """PRIVATE_API_SECRET must NOT unlock /health detail (9.3 no-reuse)."""
     s = make_settings(
         **_BASE,
-        PRIVATE_API_SECRET=SecretStr("private-secret"),
+        PRIVATE_API_SECRET=SecretStr(PRIVATE_API_KEY),
     )
     a = create_app(s, test_router)
-    async with live_client(a, headers={"X-Internal-Token": "private-secret"}) as client:
+    async with live_client(a, headers={"X-Internal-Token": PRIVATE_API_KEY}) as client:
         resp = await client.get("/api/health/")
     body = resp.json()
     assert "checks" not in body
@@ -162,8 +162,8 @@ async def test_health_detail_credential_reuse_as_private_secret_rejected(
     """HEALTH_DETAIL_CREDENTIAL == PRIVATE_API_SECRET is a fatal startup error."""
     s = make_settings(
         **_BASE,
-        PRIVATE_API_SECRET=SecretStr("shared-secret"),
-        HEALTH_DETAIL_CREDENTIAL=SecretStr("shared-secret"),
+        PRIVATE_API_SECRET=SecretStr(PRIVATE_API_KEY),
+        HEALTH_DETAIL_CREDENTIAL=SecretStr(PRIVATE_API_KEY),
     )
     a = create_app(s, test_router)
     with pytest.raises(ConfigurationError, match="HEALTH_DETAIL_CREDENTIAL"):
@@ -178,8 +178,8 @@ async def test_metrics_scrape_credential_reuse_as_private_secret_rejected(
     """METRICS_SCRAPE_CREDENTIAL == PRIVATE_API_SECRET is a fatal startup error."""
     s = make_settings(
         **_BASE,
-        PRIVATE_API_SECRET=SecretStr("shared-secret"),
-        METRICS_SCRAPE_CREDENTIAL=SecretStr("shared-secret"),
+        PRIVATE_API_SECRET=SecretStr(PRIVATE_API_KEY),
+        METRICS_SCRAPE_CREDENTIAL=SecretStr(PRIVATE_API_KEY),
     )
     a = create_app(s, test_router)
     with pytest.raises(ConfigurationError, match="METRICS_SCRAPE_CREDENTIAL"):
@@ -192,7 +192,7 @@ async def test_distinct_credentials_do_not_raise(test_router: APIRouter) -> None
     """Distinct HEALTH_DETAIL_CREDENTIAL and METRICS_SCRAPE_CREDENTIAL are accepted."""
     s = make_settings(
         **_BASE,
-        PRIVATE_API_SECRET=SecretStr("private-secret"),
+        PRIVATE_API_SECRET=SecretStr(PRIVATE_API_KEY),
         HEALTH_DETAIL_CREDENTIAL=SecretStr("health-secret"),
         METRICS_SCRAPE_CREDENTIAL=SecretStr("metrics-secret"),
     )

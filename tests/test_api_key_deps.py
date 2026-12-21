@@ -17,7 +17,7 @@ from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
 from fastapi_m8._deps import build_auth_deps
-from tests.conftest import make_settings
+from tests.conftest import PRIVATE_API_KEY, make_settings
 from tests.test_api_key import AUDIENCE, RAW_KEY, _active_body, _responder
 
 pytestmark = pytest.mark.anyio
@@ -31,7 +31,7 @@ def _api_key_settings(**overrides):
     return make_settings(
         API_KEY_INTROSPECTION_ENABLED=True,
         INTERNAL_CLIENT_ID=AUDIENCE,
-        PRIVATE_API_SECRET="supersecret",
+        PRIVATE_API_SECRET=PRIVATE_API_KEY,
         INTROSPECTION_URL="http://auth:8000/user/private/v1/jti-status",
         **overrides,
     )
@@ -111,7 +111,7 @@ def test_enabled_without_any_url_fails_at_startup() -> None:
         make_settings(
             API_KEY_INTROSPECTION_ENABLED=True,
             INTERNAL_CLIENT_ID=AUDIENCE,
-            PRIVATE_API_SECRET="supersecret",
+            PRIVATE_API_SECRET=PRIVATE_API_KEY,
         )
 
 
@@ -120,7 +120,7 @@ def test_enabled_without_internal_client_id_fails_at_startup() -> None:
     with pytest.raises(ValueError, match="INTERNAL_CLIENT_ID"):
         make_settings(
             API_KEY_INTROSPECTION_ENABLED=True,
-            PRIVATE_API_SECRET="supersecret",
+            PRIVATE_API_SECRET=PRIVATE_API_KEY,
             INTROSPECTION_URL="http://auth:8000/user/private/v1/jti-status",
         )
 
@@ -172,7 +172,7 @@ def test_explicit_url_alone_is_enough() -> None:
     settings = make_settings(
         API_KEY_INTROSPECTION_ENABLED=True,
         INTERNAL_CLIENT_ID=AUDIENCE,
-        PRIVATE_API_SECRET="supersecret",
+        PRIVATE_API_SECRET=PRIVATE_API_KEY,
         API_KEY_INTROSPECTION_URL="http://issuer:9000/custom/introspect",
     )
     assert (

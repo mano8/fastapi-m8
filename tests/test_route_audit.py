@@ -7,7 +7,7 @@ from starlette.routing import Route
 
 from fastapi_m8._deps import build_auth_deps
 from fastapi_m8._route_audit import BareApiKeyDependency, audit_api_key_routes
-from tests.conftest import make_settings
+from tests.conftest import PRIVATE_API_KEY, make_settings
 
 AUDIENCE = "prompt-engine-m8"
 
@@ -17,7 +17,7 @@ def _api_key_auth():
         make_settings(
             API_KEY_INTROSPECTION_ENABLED=True,
             INTERNAL_CLIENT_ID=AUDIENCE,
-            PRIVATE_API_SECRET="supersecret",
+            PRIVATE_API_SECRET=PRIVATE_API_KEY,
             INTROSPECTION_URL="http://auth:8000/user/private/v1/jti-status",
         )
     )
