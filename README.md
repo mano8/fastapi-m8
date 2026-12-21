@@ -771,6 +771,31 @@ a bad declaration. The verdict types `IssuerCompatibility`, `IssuerStatus`,
 `IssuerCode` and the `ISSUER_*` codes are re-exported from `auth-sdk-m8`, so a
 service needs no `auth_sdk_m8` import.
 
+**The startup gate.** When `JWKS_URI` is set and a requirement is declared,
+`create_app()` reads the issuer's `/meta` before the service takes traffic:
+
+- The URL is `JWKS_URI` with `/.well-known/jwks.json` replaced by `/meta`;
+  there is no separate setting. A `JWKS_URI` without that suffix refuses
+  startup.
+- The request follows no redirect, sends no credentials and caps the body.
+- `502`, `503`, `504`, a timeout or a transport error is retried with an
+  exponential back-off (0.5 s, doubling) inside a 30 s deadline, 5 s per
+  attempt.
+- `/meta`'s `service` and `contract.name` must both equal `service`, then its
+  `version` must satisfy `minimum_supported`. Below `recommended_minimum`
+  the service starts with a warning.
+- Any other outcome raises `IssuerCompatibilityError` (a
+  `ConfigurationError`) carrying the verdict code (`issuer-unreachable`,
+  `issuer-meta-invalid`, `issuer-meta-version-missing`,
+  `issuer-identity-mismatch`, `issuer-version-unsupported`), and the
+  service does not start.
+
+`JWKS_URI` unset skips the gate with an `issuer-check-skipped` warning.
+`JWKS_URI` set with no declared requirement logs
+`issuer-requirement-undeclared` on every boot and starts. One log line is
+written per attempt and one per verdict; strings read from the issuer are
+length-capped and escaped.
+
 **Lifespan sequence:**
 
 1. Run the auto-prepended `check_config_health()` validator (from `auth-sdk-m8`),
@@ -778,6 +803,7 @@ service needs no `auth_sdk_m8` import.
    signal. The config-health check runs first, so a fatal misconfiguration (e.g.
    production `localhost` CORS origins, a wildcard `ALLOWED_HOSTS` under strict mode)
    aborts startup with `ConfigurationError` before any caller validators run.
+   The issuer gate runs between the two (see *The startup gate* above).
 2. Enter `lifecycle.lifespan_extras` context (if provided).
 3. Set `app.state.service_ready = True`.
 4. *(app serves traffic)*

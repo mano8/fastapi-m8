@@ -13,7 +13,7 @@ from fastapi_m8._compat import COMPAT_MATRIX
 from fastapi_m8._issuer import MAX_SERVICE_NAME_CHARS, MAX_VERSION_FIELD_CHARS
 
 _PACKAGE = Path(fastapi_m8.__file__).resolve().parent
-_ISSUER_MODULE = _PACKAGE / "_issuer.py"
+_ISSUER_MODULES = (_PACKAGE / "_issuer.py", _PACKAGE / "_issuer_gate.py")
 
 # ── IssuerRequirement: accepted declarations ────────────────────────────────
 
@@ -201,9 +201,10 @@ def _code_without_docstrings(path: Path) -> ast.Module:
     return tree
 
 
-def test_issuer_module_names_no_service() -> None:
-    """The new module's code (not its docstrings) names no issuer (E25)."""
-    code = ast.unparse(_code_without_docstrings(_ISSUER_MODULE)).lower()
+@pytest.mark.parametrize("module", _ISSUER_MODULES, ids=lambda p: p.name)
+def test_issuer_modules_name_no_service(module: Path) -> None:
+    """The new modules' code (not their docstrings) names no issuer (E25)."""
+    code = ast.unparse(_code_without_docstrings(module)).lower()
     assert "fa-auth" not in code
     assert "fa_auth" not in code
 

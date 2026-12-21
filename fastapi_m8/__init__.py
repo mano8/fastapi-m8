@@ -30,7 +30,7 @@ Tier 1 — auth event stream (fa-auth SSE bridge)::
 
 Tier 1 — issuer compatibility (declare the issuer, read a verdict)::
 
-    from fastapi_m8 import IssuerRequirement
+    from fastapi_m8 import IssuerRequirement, IssuerCompatibilityError
     from fastapi_m8 import IssuerCompatibility, IssuerStatus, IssuerCode
     from fastapi_m8 import (
         ISSUER_UNREACHABLE, ISSUER_META_INVALID, ISSUER_META_VERSION_MISSING,
@@ -135,6 +135,7 @@ from fastapi_m8._internal_auth import (
 
 # Tier 1 — issuer compatibility
 from fastapi_m8._issuer import IssuerRequirement
+from fastapi_m8._issuer_gate import IssuerCompatibilityError
 
 # Tier 1 — API-key route-wiring audit (§3.3.1)
 from fastapi_m8._route_audit import BareApiKeyDependency, audit_api_key_routes
@@ -240,6 +241,7 @@ __all__ = [
     "MAX_DIGESTS_PER_CLIENT",
     # Tier 1 — issuer compatibility
     "IssuerRequirement",
+    "IssuerCompatibilityError",
     "IssuerCompatibility",
     "IssuerStatus",
     "IssuerCode",
