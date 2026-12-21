@@ -40,6 +40,7 @@ from fastapi_m8._health import (
     run_check,
 )
 from fastapi_m8._issuer import IssuerRequirement
+from fastapi_m8._issuer_gate import IssuerCheckPolicy, check_issuer_compatibility
 from fastapi_m8._version import __version__
 
 if TYPE_CHECKING:
@@ -194,6 +195,27 @@ def _build_config_health_validator(
         _check_credential_no_reuse(settings)
 
     return _validate_config_health
+
+
+def _build_issuer_compat_validator(
+    settings: ConsumerServiceSettings,
+    requirement: IssuerRequirement | None,
+) -> StartupValidator:
+    """
+    Return the startup validator that gates the service on its token issuer.
+
+    It runs after the config-health check and before caller validators. With
+    ``JWKS_URI`` unset, or no declared requirement, it logs a warning and
+    lets the service start; otherwise it reads the issuer's ``/meta`` within
+    a deadline and raises ``IssuerCompatibilityError`` (a
+    ``ConfigurationError``) unless the issuer is compatible.
+    """
+    policy = IssuerCheckPolicy()
+
+    async def _validate_issuer_compat() -> None:
+        await check_issuer_compatibility(settings.JWKS_URI, requirement, policy)
+
+    return _validate_issuer_compat
 
 
 def _add_metrics_middleware(app: FastAPI, settings: ConsumerServiceSettings) -> None:
@@ -434,6 +456,7 @@ def create_app(
     checks = list(h.checks or [])
     startup_validators = [
         _build_config_health_validator(settings),
+        _build_issuer_compat_validator(settings, lc.issuer_requirement),
         *(lc.startup_validators or []),
     ]
     app = FastAPI(

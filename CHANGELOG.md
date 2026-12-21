@@ -27,9 +27,21 @@ changes of this release add to this entry; the release dates it.
   `IssuerCode` and the codes `ISSUER_IDENTITY_MISMATCH`, `ISSUER_META_INVALID`,
   `ISSUER_META_VERSION_MISSING`, `ISSUER_UNREACHABLE` and
   `ISSUER_VERSION_UNSUPPORTED`.
+- **`IssuerCompatibilityError`**, a `ConfigurationError` carrying the verdict
+  `code` and the full `verdict`.
 
 ### Security
 
+- **Opt-in issuer startup gate** (`T8`). With `JWKS_URI` set and
+  `AppLifecycle.issuer_requirement` declared, `create_app()` reads the
+  issuer's `/meta` (URL derived from `JWKS_URI`, no redirects, no
+  credentials, capped body) after the config-health check and before caller
+  validators. It retries `502`/`503`/`504`, timeouts and transport errors
+  within a 30 s deadline (5 s per attempt, back-off from 0.5 s doubling),
+  checks the issuer's identity before its version, and refuses startup with
+  `IssuerCompatibilityError` on any other outcome. A service that declares
+  nothing keeps starting and logs `issuer-requirement-undeclared` when
+  `JWKS_URI` is set; `JWKS_URI` unset logs `issuer-check-skipped`.
 - The pinned constraints move past published advisories: anyio, certifi,
   cryptography and dnspython (runtime), filelock, msgpack and urllib3 (dev)
   (#64).
