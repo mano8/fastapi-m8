@@ -294,6 +294,54 @@ class AuthDeps:
             await self.api_key_client.close()
 
 
+def _build_validator(settings: "ConsumerServiceSettings") -> Any:
+    """Build the access-token validator and log the effective posture."""
+    hooks: ValidationHooks = _LoggingHooks()  # type: ignore[assignment]
+    # The SDK's build_access_validator reads ACCESS_TOKEN_ALGORITHM,
+    # TOKEN_ISSUER/TOKEN_AUDIENCE, TOKEN_STRICT_VALIDATION and JWKS_URI straight
+    # off the settings object, so a factory-built app inherits auth-sdk's
+    # secure-by-default posture (RS256 + strict iss/aud binding, JWKS resolution
+    # for consumers) with no extra wiring.  Log the effective posture so the
+    # inherited defaults are visible at startup, mirroring revocation.mode below.
+    validator = build_access_validator(settings, hooks)
+    _logger.info(
+        "auth.validation algorithm=%s strict=%s jwks=%s iss=%s aud=%s role=%s",
+        settings.ACCESS_TOKEN_ALGORITHM,
+        settings.TOKEN_STRICT_VALIDATION,
+        bool(settings.JWKS_URI),
+        bool(settings.TOKEN_ISSUER),
+        bool(settings.TOKEN_AUDIENCE),
+        settings.AUTH_SERVICE_ROLE,
+    )
+    return validator
+
+
+def _build_revocation_client(
+    settings: "ConsumerServiceSettings",
+) -> RemoteRevocationClient | None:
+    """Return the remote revocation client of a stateful consumer, else None."""
+    revocation_client: RemoteRevocationClient | None = None
+    if settings.is_stateful and settings.AUTH_SERVICE_ROLE == "consumer":
+        revocation_mode = settings.effective_failure_mode("access_revocation")
+        _logger.info(
+            "revocation.mode effective=%s (ACCESS_REVOCATION_FAILURE_MODE=%s, AUTH_STRICT_MODE=%s)",
+            revocation_mode,
+            settings.ACCESS_REVOCATION_FAILURE_MODE,
+            settings.AUTH_STRICT_MODE,
+        )
+        # Per-consumer internal-auth (9.1): legacy single-secret, per-consumer
+        # bootstrap headers, or short-TTL service-token exchange — selected by
+        # config. Log the mode only (never the client id or any secret).
+        _logger.info("internal_auth.mode=%s", describe_internal_auth_mode(settings))
+        revocation_client = RemoteRevocationClient(
+            introspection_url=str(settings.INTROSPECTION_URL),
+            auth_provider=build_internal_auth(settings),
+            fail_closed=(revocation_mode == "fail_closed"),
+            cache_ttl=settings.REVOCATION_CACHE_TTL_SECONDS,
+        )
+    return revocation_client
+
+
 def build_auth_deps(settings: "ConsumerServiceSettings") -> AuthDeps:
     """
     Build the auth dependency set from service settings.
@@ -314,43 +362,8 @@ def build_auth_deps(settings: "ConsumerServiceSettings") -> AuthDeps:
     """
     _assert_compat()
 
-    hooks: ValidationHooks = _LoggingHooks()  # type: ignore[assignment]
-    # The SDK's build_access_validator reads ACCESS_TOKEN_ALGORITHM,
-    # TOKEN_ISSUER/TOKEN_AUDIENCE, TOKEN_STRICT_VALIDATION and JWKS_URI straight
-    # off the settings object, so a factory-built app inherits auth-sdk's
-    # secure-by-default posture (RS256 + strict iss/aud binding, JWKS resolution
-    # for consumers) with no extra wiring.  Log the effective posture so the
-    # inherited defaults are visible at startup, mirroring revocation.mode below.
-    validator = build_access_validator(settings, hooks)
-    _logger.info(
-        "auth.validation algorithm=%s strict=%s jwks=%s iss=%s aud=%s role=%s",
-        settings.ACCESS_TOKEN_ALGORITHM,
-        settings.TOKEN_STRICT_VALIDATION,
-        bool(settings.JWKS_URI),
-        bool(settings.TOKEN_ISSUER),
-        bool(settings.TOKEN_AUDIENCE),
-        settings.AUTH_SERVICE_ROLE,
-    )
-
-    revocation_client: RemoteRevocationClient | None = None
-    if settings.is_stateful and settings.AUTH_SERVICE_ROLE == "consumer":
-        revocation_mode = settings.effective_failure_mode("access_revocation")
-        _logger.info(
-            "revocation.mode effective=%s (ACCESS_REVOCATION_FAILURE_MODE=%s, AUTH_STRICT_MODE=%s)",
-            revocation_mode,
-            settings.ACCESS_REVOCATION_FAILURE_MODE,
-            settings.AUTH_STRICT_MODE,
-        )
-        # Per-consumer internal-auth (9.1): legacy single-secret, per-consumer
-        # bootstrap headers, or short-TTL service-token exchange — selected by
-        # config. Log the mode only (never the client id or any secret).
-        _logger.info("internal_auth.mode=%s", describe_internal_auth_mode(settings))
-        revocation_client = RemoteRevocationClient(
-            introspection_url=str(settings.INTROSPECTION_URL),
-            auth_provider=build_internal_auth(settings),
-            fail_closed=(revocation_mode == "fail_closed"),
-            cache_ttl=settings.REVOCATION_CACHE_TTL_SECONDS,
-        )
+    validator = _build_validator(settings)
+    revocation_client = _build_revocation_client(settings)
 
     reusable_oauth2 = OAuth2PasswordBearer(
         tokenUrl=f"{settings.AUTH_PREFIX}/login/access-token"

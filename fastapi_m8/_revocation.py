@@ -377,12 +377,10 @@ class RemoteRevocationClient:
                 ``fail_closed`` is set; otherwise such a call returns False.
 
         """
-        if self._cache is not None and not bypass_cache:
-            cached = self._cache.get(jti)
+        if not bypass_cache:
+            cached = self._cached_status(jti)
             if cached is not None:
-                self._record_lookup("hit")
                 return cached  # False = not revoked (active cached)
-            self._record_lookup("miss")
         try:
             result = await self._query_status(jti, user_id)
         except RevocationDecisionError:
@@ -391,18 +389,40 @@ class RemoteRevocationClient:
             self._record_check_failure("fail_closed")
             raise
         except Exception as exc:
-            mode = "fail_closed" if self._fail_closed else "fail_open"
-            _logger.warning("revocation.check_failed mode=%s error=%s", mode, exc)
-            self._record_check_failure(mode)
-            if self._fail_closed:
-                raise RevocationCheckError(str(exc)) from exc
-            # Conscious availability-over-safety opt-out — surfaced loudly so it
-            # never passes silently (logged here + counted in metrics above).
-            _logger.warning(
-                "security.revocation_fail_open token accepted despite "
-                "unverifiable revocation (ACCESS_REVOCATION_FAILURE_MODE opt-out)"
-            )
-            return False
+            return self._unreachable(exc)
+        return self._decide(result, jti, user_id)
+
+    def _cached_status(self, jti: str) -> bool | None:
+        """Return the cached status of *jti* and count the lookup, or None."""
+        if self._cache is None:
+            return None
+        cached = self._cache.get(jti)
+        self._record_lookup("hit" if cached is not None else "miss")
+        return cached
+
+    def _unreachable(self, exc: Exception) -> bool:
+        """
+        Apply the failure mode when the issuer could not be reached.
+
+        Raises:
+            RevocationCheckError: ``fail_closed`` is set.
+
+        """
+        mode = "fail_closed" if self._fail_closed else "fail_open"
+        _logger.warning("revocation.check_failed mode=%s error=%s", mode, exc)
+        self._record_check_failure(mode)
+        if self._fail_closed:
+            raise RevocationCheckError(str(exc)) from exc
+        # Conscious availability-over-safety opt-out — surfaced loudly so it
+        # never passes silently (logged here + counted in metrics above).
+        _logger.warning(
+            "security.revocation_fail_open token accepted despite "
+            "unverifiable revocation (ACCESS_REVOCATION_FAILURE_MODE opt-out)"
+        )
+        return False
+
+    def _decide(self, result: JtiStatusResponse, jti: str, user_id: str) -> bool:
+        """Return whether the issuer's *result* means revoked; cache an active one."""
         if not isinstance(result, JtiStatusActiveResponse):
             return True
         if self._cache is not None:
