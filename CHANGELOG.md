@@ -76,6 +76,16 @@ never the value. Check every service env before moving to this release:
   admits only an issuer version outside the declared range, with a warning,
   and never an unreachable, malformed, unversioned or wrong-identity issuer.
   It never appears on `/meta`. Planned for removal in `5.0.0`.
+- **Issuer drift report** (`T21`, `C-10`). Whenever `JWKS_URI` is set,
+  `create_app()` registers an `issuer_compatibility` health check holding the
+  issuer verdict. With a declared requirement, a lifespan timer re-reads the
+  issuer `/meta` once every 300 s, independently of `/health` traffic. The
+  verdict and the `ALLOW_UNSUPPORTED_ISSUER` state appear only in the
+  credentialed `/health` detail: `ok` when compatible, `degraded` when
+  unknown or undeclared or overridden by the flag, `fail` when incompatible.
+  Report-only: it never stops a running service. A consumer with `JWKS_URI`
+  set and no `IssuerRequirement` now reads `degraded` in its credentialed
+  detail (code `issuer-requirement-undeclared`) until it declares one.
 - **Every `ConsumerServiceSettings` field has a validation class**
   (settings-validation `SV4`, auth-sdk-m8 `SV-D2`). The three transport
   credentials are `secret.transport` and listed in `secret_fields` /
