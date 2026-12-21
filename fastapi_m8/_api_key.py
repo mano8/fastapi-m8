@@ -25,7 +25,10 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
 from dataclasses import dataclass
+from typing import cast
 
 import anyio
 import httpx
@@ -319,10 +322,14 @@ class ApiKeyIntrospectionClient:
             "POST", self._url, json=body, headers=headers
         ) as response:
             payload = bytearray()
-            async for chunk in response.aiter_bytes():
-                payload.extend(chunk)
-                if len(payload) > self._max_response_bytes:
-                    raise ApiKeyIntrospectionError("response_too_large")
+            # httpx types aiter_bytes() as an AsyncIterator; it is an async
+            # generator, closed here rather than left to the GC on abandon.
+            body_chunks = cast("AsyncGenerator[bytes, None]", response.aiter_bytes())
+            async with aclosing(body_chunks) as chunks:
+                async for chunk in chunks:
+                    payload.extend(chunk)
+                    if len(payload) > self._max_response_bytes:
+                        raise ApiKeyIntrospectionError("response_too_large")
             return (
                 response.status_code,
                 bytes(payload),
