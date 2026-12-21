@@ -6,9 +6,11 @@ from pydantic import SecretStr, ValidationError
 from fastapi_m8 import ConsumerServiceSettings
 from tests.conftest import (
     BASE_KWARGS,
+    PRIVATE_API_KEY,
     VALID_KEY,
     VALID_PASSWORD,
     IsolatedConsumerSettings,
+    make_secret,
     make_settings,
 )
 
@@ -26,7 +28,7 @@ def test_consumer_service_settings_stateful_valid() -> None:
     s = make_settings(
         TOKEN_MODE="stateful",
         INTROSPECTION_URL="http://auth:8000/user/private/v1/jti-status",
-        PRIVATE_API_SECRET=SecretStr("secret"),
+        PRIVATE_API_SECRET=SecretStr(PRIVATE_API_KEY),
     )
     assert s.is_stateful is True
     assert s.INTROSPECTION_URL is not None
@@ -112,7 +114,7 @@ def test_production_introspection_without_client_id_raises(
     with pytest.raises(ValidationError, match="INTERNAL_CLIENT_ID"):
         make_settings(
             INTROSPECTION_URL=_INTROSPECTION,
-            PRIVATE_API_SECRET=SecretStr("bootstrap-secret"),
+            PRIVATE_API_SECRET=SecretStr(PRIVATE_API_KEY),
             **prod_overrides,
         )
 
@@ -123,7 +125,7 @@ def test_production_introspection_with_client_id_ok() -> None:
         ENVIRONMENT="production",
         INTROSPECTION_URL=_INTROSPECTION,
         INTERNAL_CLIENT_ID="test-svc",
-        PRIVATE_API_SECRET=SecretStr("bootstrap-secret"),
+        PRIVATE_API_SECRET=SecretStr(PRIVATE_API_KEY),
     )
     assert s.INTERNAL_CLIENT_ID == "test-svc"
 
@@ -133,7 +135,7 @@ def test_local_legacy_mode_allowed() -> None:
     s = make_settings(
         ENVIRONMENT="local",
         INTROSPECTION_URL=_INTROSPECTION,
-        PRIVATE_API_SECRET=SecretStr("shared-secret"),
+        PRIVATE_API_SECRET=SecretStr(PRIVATE_API_KEY),
     )
     assert s.INTERNAL_CLIENT_ID is None
 
@@ -150,7 +152,7 @@ def test_service_token_exchange_without_client_id_raises() -> None:
     with pytest.raises(ValidationError, match="SERVICE_TOKEN_EXCHANGE_ENABLED"):
         make_settings(
             INTROSPECTION_URL=_INTROSPECTION,
-            PRIVATE_API_SECRET=SecretStr("bootstrap-secret"),
+            PRIVATE_API_SECRET=SecretStr(PRIVATE_API_KEY),
             SERVICE_TOKEN_EXCHANGE_ENABLED=True,
         )
 
@@ -163,7 +165,7 @@ def test_client_id_without_private_secret_raises() -> None:
 
 def test_private_auth_validation_error_hides_secret() -> None:
     """The fatal 11.2b message must not echo the bootstrap secret value."""
-    secret = "super-secret-bootstrap-value"
+    secret = make_secret("hidden-bootstrap")
     with pytest.raises(ValidationError) as exc:
         make_settings(
             ENVIRONMENT="production",

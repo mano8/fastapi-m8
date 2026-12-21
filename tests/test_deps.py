@@ -16,7 +16,12 @@ from fastapi.testclient import TestClient
 
 from fastapi_m8._deps import _LoggingHooks, build_auth_deps
 from fastapi_m8._revocation import RevocationCheckError
-from tests.conftest import jwks_document, make_access_token, make_settings
+from tests.conftest import (
+    PRIVATE_API_KEY,
+    jwks_document,
+    make_access_token,
+    make_settings,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -60,7 +65,7 @@ def test_build_auth_deps_stateful_creates_revocation_client() -> None:
     s = make_settings(
         TOKEN_MODE="stateful",
         INTROSPECTION_URL="http://auth:8000/private/v1/jti-status",
-        PRIVATE_API_SECRET="supersecret",
+        PRIVATE_API_SECRET=PRIVATE_API_KEY,
     )
     auth = build_auth_deps(s)
     assert auth.revocation_client is not None
@@ -80,7 +85,7 @@ def test_second_build_call_yields_an_independent_revocation_client() -> None:
     s = make_settings(
         TOKEN_MODE="stateful",
         INTROSPECTION_URL="http://auth:8000/private/v1/jti-status",
-        PRIVATE_API_SECRET="supersecret",
+        PRIVATE_API_SECRET=PRIVATE_API_KEY,
     )
     first = build_auth_deps(s)
     second = build_auth_deps(s)
@@ -95,7 +100,7 @@ def test_second_build_call_yields_an_independent_api_key_client() -> None:
     s = make_settings(
         API_KEY_INTROSPECTION_ENABLED=True,
         INTERNAL_CLIENT_ID="consumer-a",
-        PRIVATE_API_SECRET="supersecret",
+        PRIVATE_API_SECRET=PRIVATE_API_KEY,
         INTROSPECTION_URL="http://auth:8000/user/private/v1/jti-status",
     )
     first = build_auth_deps(s)
@@ -132,7 +137,7 @@ async def test_auth_deps_close_calls_client_close() -> None:
     s = make_settings(
         TOKEN_MODE="stateful",
         INTROSPECTION_URL="http://auth:8000/private/v1/jti-status",
-        PRIVATE_API_SECRET="supersecret",
+        PRIVATE_API_SECRET=PRIVATE_API_KEY,
     )
     auth = build_auth_deps(s)
     assert auth.revocation_client is not None
@@ -321,7 +326,7 @@ async def test_get_current_user_revoked_token_raises_403() -> None:
     s = make_settings(
         TOKEN_MODE="stateful",
         INTROSPECTION_URL="http://auth:8000/private/v1/jti-status",
-        PRIVATE_API_SECRET="supersecret",
+        PRIVATE_API_SECRET=PRIVATE_API_KEY,
     )
     auth = build_auth_deps(s)
     assert auth.revocation_client is not None
@@ -340,7 +345,7 @@ async def test_get_current_user_revocation_error_raises_503(caplog) -> None:
     s = make_settings(
         TOKEN_MODE="stateful",
         INTROSPECTION_URL="http://auth:8000/private/v1/jti-status",
-        PRIVATE_API_SECRET="supersecret",
+        PRIVATE_API_SECRET=PRIVATE_API_KEY,
     )
     auth = build_auth_deps(s)
     assert auth.revocation_client is not None
@@ -606,7 +611,7 @@ def _stateful_auth(**overrides):  # type: ignore[return]
     s = make_settings(
         TOKEN_MODE="stateful",
         INTROSPECTION_URL="http://auth:8000/private/v1/jti-status",
-        PRIVATE_API_SECRET="supersecret",
+        PRIVATE_API_SECRET=PRIVATE_API_KEY,
         **overrides,
     )
     return build_auth_deps(s)

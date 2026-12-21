@@ -22,7 +22,14 @@ from __future__ import annotations
 import pytest
 from pydantic import SecretStr
 
-from tests.conftest import BASE_KWARGS, IsolatedConsumerSettings, make_settings
+from tests.conftest import (
+    BASE_KWARGS,
+    IsolatedConsumerSettings,
+    make_secret,
+    make_settings,
+)
+
+_FILE_SECRET = make_secret("internal-from-file")
 
 
 def _make_without(*omit: str, **overrides: object) -> IsolatedConsumerSettings:
@@ -54,13 +61,13 @@ def test_consumer_auth_mixin_secret_sourced_from_file(
 ) -> None:
     """A ``ConsumerAuthMixin`` secret (``PRIVATE_API_SECRET``) reads its mount."""
     secret = tmp_path / "private_api_secret"  # type: ignore[operator]
-    secret.write_text("internal-token-from-file\n", encoding="utf-8")
+    secret.write_text(f"{_FILE_SECRET}\n", encoding="utf-8")
     monkeypatch.setenv("PRIVATE_API_SECRET_FILE", str(secret))
 
     s = make_settings()
 
     assert s.PRIVATE_API_SECRET is not None
-    assert s.PRIVATE_API_SECRET.get_secret_value() == "internal-token-from-file"
+    assert s.PRIVATE_API_SECRET.get_secret_value() == _FILE_SECRET
 
 
 def test_common_settings_secret_sourced_from_file(

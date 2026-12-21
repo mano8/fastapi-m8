@@ -14,11 +14,15 @@ from fastapi_m8._internal_auth import (
     derive_service_token_url,
     describe_internal_auth_mode,
 )
-from tests.conftest import IsolatedConsumerSettings, make_settings
+from tests.conftest import (
+    PRIVATE_API_KEY,
+    IsolatedConsumerSettings,
+    make_settings,
+)
 
 pytestmark = pytest.mark.anyio
 
-_SECRET = "bootstrap-secret"
+_SECRET = PRIVATE_API_KEY
 _INTROSPECTION = "http://auth:8000/private/v1/jti-status"
 
 
