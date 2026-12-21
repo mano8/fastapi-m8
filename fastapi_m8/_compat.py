@@ -163,9 +163,17 @@ COMPAT_MATRIX: dict[str, dict[str, str]] = {
     # configuration value (CommonSettings hide_input_in_errors, inherited by
     # ConsumerServiceSettings). No new API: nothing to re-export.
     "4.8": {"auth-sdk-m8": ">=3.4.1,<4.0.0"},
+    # 4.9 requires auth-sdk-m8 3.6.0 and its ``issuer`` extra: the issuer
+    # compatibility verdict that ``IssuerRequirement`` is judged by (3.5.0),
+    # the settings validation classes that ConsumerServiceSettings inherits
+    # (3.5.0), and an empty ALLOWED_HOSTS refusing startup in production
+    # (3.6.0). The floor is the pyproject floor. See CHANGELOG.
+    "4.9": {"auth-sdk-m8": ">=3.6.0,<4.0.0"},
 }
 
-_EXTRAS = "[config,security,fastapi,observability]"
+# The SDK extras fastapi-m8 depends on, as pyproject.toml declares them; used in
+# the reinstall hint of a failed check.
+_EXTRAS = "[config,security,fastapi,observability,events,issuer]"
 _lock = threading.Lock()
 _COMPAT_STATE: dict[str, object] = {"checked": False, "auth_version": None}
 

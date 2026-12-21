@@ -727,7 +727,7 @@ app = create_app(
 | `service_name` | Overrides `settings.PROJECT_NAME` in health detail response |
 | `service_version` | Reported in health detail response |
 | `health` | `HealthConfig` dataclass (checks, timeout, policy, detail options, cache TTL) |
-| `lifecycle` | `AppLifecycle` dataclass (auth_deps, db_engine, startup_validators, configure, lifespan_extras) |
+| `lifecycle` | `AppLifecycle` dataclass (auth_deps, db_engine, startup_validators, configure, lifespan_extras, issuer_requirement) |
 
 **`HealthConfig` fields:**
 
@@ -749,6 +749,27 @@ app = create_app(
 | `startup_validators` | `None` | Async callables run before app signals ready; raise to abort |
 | `configure` | `None` | Callback receiving the raw `FastAPI` instance for custom middleware |
 | `lifespan_extras` | `None` | Async context manager run inside the managed lifespan |
+| `issuer_requirement` | `None` | The token issuer this service accepts, as an `IssuerRequirement` declared in the service's own code |
+
+**`IssuerRequirement`** (since `4.9.0`) names the issuer a consumer accepts.
+`fastapi-m8` holds no issuer name or version of its own: each service declares
+the values it was tested against.
+
+```python
+from fastapi_m8 import AppLifecycle, IssuerRequirement
+
+ISSUER = IssuerRequirement(
+    service="my-issuer",  # /meta service and contract.name
+    minimum_supported=">=2.2.0,<3.0.0",  # PEP 440 specifier set
+    recommended_minimum="2.4.0",  # optional, inside the range
+)
+lifecycle = AppLifecycle(auth_deps=auth, issuer_requirement=ISSUER)
+```
+
+Construction validates every field and raises `TypeError` or `ValueError` on
+a bad declaration. The verdict types `IssuerCompatibility`, `IssuerStatus`,
+`IssuerCode` and the `ISSUER_*` codes are re-exported from `auth-sdk-m8`, so a
+service needs no `auth_sdk_m8` import.
 
 **Lifespan sequence:**
 
@@ -1516,6 +1537,7 @@ async def test_health(client):
 
 | `fastapi-m8` | `auth-sdk-m8` | Python |
 |---|---|---|
+| `4.9.0` | `>=3.6.0, <4.0.0` | 3.12, 3.13, 3.14 |
 | `4.8.1` | `>=3.4.1, <4.0.0` | 3.12, 3.13, 3.14 |
 | `4.8.0` | `>=3.4.0, <4.0.0` | 3.12, 3.13, 3.14 |
 | `4.7.0` | `>=3.3.0, <4.0.0` | 3.12, 3.13, 3.14 |

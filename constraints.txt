@@ -16,7 +16,7 @@ anyio==4.16.0
     #   fastapi-m8 (pyproject.toml)
     #   httpx
     #   starlette
-auth-sdk-m8[config,events,fastapi,observability,security]==3.4.1
+auth-sdk-m8[config,events,fastapi,issuer,observability,security]==3.6.0
     # via
     #   fastapi-m8
     #   fastapi-m8 (pyproject.toml)
@@ -61,6 +61,7 @@ markupsafe==3.0.3
     # via mako
 packaging==26.2
     # via
+    #   auth-sdk-m8
     #   fastapi-m8
     #   fastapi-m8 (pyproject.toml)
 prometheus-client==0.25.0

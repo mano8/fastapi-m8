@@ -28,6 +28,15 @@ Tier 1 — auth event stream (fa-auth SSE bridge)::
     from fastapi_m8 import build_event_stream_client
     from fastapi_m8 import AuthEventStreamClient, AuthStreamEvent, derive_stream_url
 
+Tier 1 — issuer compatibility (declare the issuer, read a verdict)::
+
+    from fastapi_m8 import IssuerRequirement
+    from fastapi_m8 import IssuerCompatibility, IssuerStatus, IssuerCode
+    from fastapi_m8 import (
+        ISSUER_UNREACHABLE, ISSUER_META_INVALID, ISSUER_META_VERSION_MISSING,
+        ISSUER_IDENTITY_MISMATCH, ISSUER_VERSION_UNSUPPORTED,
+    )
+
 Tier 2 — health building blocks::
 
     from fastapi_m8 import (
@@ -60,6 +69,16 @@ from typing import TYPE_CHECKING, Any
 # never a direct auth-sdk-m8 dependency.
 from auth_sdk_m8 import has_superuser_privileges
 from auth_sdk_m8.authorization import has_minimum_role
+from auth_sdk_m8.issuer import (
+    ISSUER_IDENTITY_MISMATCH,
+    ISSUER_META_INVALID,
+    ISSUER_META_VERSION_MISSING,
+    ISSUER_UNREACHABLE,
+    ISSUER_VERSION_UNSUPPORTED,
+    IssuerCode,
+    IssuerCompatibility,
+    IssuerStatus,
+)
 from auth_sdk_m8.observability.metrics import REGISTRY
 from auth_sdk_m8.observability.metrics import render as render_metrics
 from auth_sdk_m8.schemas.base import ResponseMessage, ResponseModelBase, RoleType
@@ -113,6 +132,9 @@ from fastapi_m8._internal_auth import (
     build_internal_auth,
     derive_service_token_url,
 )
+
+# Tier 1 — issuer compatibility
+from fastapi_m8._issuer import IssuerRequirement
 
 # Tier 1 — API-key route-wiring audit (§3.3.1)
 from fastapi_m8._route_audit import BareApiKeyDependency, audit_api_key_routes
@@ -216,6 +238,16 @@ __all__ = [
     "INTERNAL_CLIENT_HEADER",
     "INTERNAL_TOKEN_HEADER",
     "MAX_DIGESTS_PER_CLIENT",
+    # Tier 1 — issuer compatibility
+    "IssuerRequirement",
+    "IssuerCompatibility",
+    "IssuerStatus",
+    "IssuerCode",
+    "ISSUER_UNREACHABLE",
+    "ISSUER_META_INVALID",
+    "ISSUER_META_VERSION_MISSING",
+    "ISSUER_IDENTITY_MISMATCH",
+    "ISSUER_VERSION_UNSUPPORTED",
     # Tier 1 — auth event stream
     "build_event_stream_client",
     "AuthEventStreamClient",
