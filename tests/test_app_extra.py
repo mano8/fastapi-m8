@@ -144,6 +144,9 @@ _OPT_IN_HEADERS = ("strict-transport-security", "content-security-policy")
 # Opt the two browser-persisted headers in, the way a real TLS-terminated
 # deployment would.
 _OPT_IN = {"HSTS_ENABLED": True, "CONTENT_SECURITY_POLICY_ENABLED": True}
+# A production app refuses to build without ALLOWED_HOSTS (red-team R10), and
+# testserver is never added there, so production cases list it explicitly.
+_HOSTS = {"ALLOWED_HOSTS": ["testserver"]}
 
 
 def test_always_on_headers_emitted_in_local() -> None:
@@ -175,7 +178,7 @@ def test_hsts_csp_never_emitted_on_local_even_when_opted_in() -> None:
 )
 def test_production_headers_without_opt_in(kwargs: dict) -> None:
     """The production gate emits tiers 1+2 but NOT the opt-in HSTS/CSP pair."""
-    s = make_settings(**_BASE, **kwargs)
+    s = make_settings(**_BASE, **kwargs, **_HOSTS)
     app = create_app(s, _router())
     client = TestClient(app, raise_server_exceptions=False)
     resp = client.get("/api/health/")
@@ -190,7 +193,7 @@ def test_production_headers_without_opt_in(kwargs: dict) -> None:
 
 def test_full_opt_in_in_production() -> None:
     """Opting in adds HSTS and CSP on top of the production hardening set."""
-    s = make_settings(**_BASE, ENVIRONMENT="production", **_OPT_IN)
+    s = make_settings(**_BASE, ENVIRONMENT="production", **_HOSTS, **_OPT_IN)
     app = create_app(s, _router())
     client = TestClient(app, raise_server_exceptions=False)
     resp = client.get("/api/health/")
@@ -219,7 +222,11 @@ def test_opt_in_decoupled_from_production_gate() -> None:
 def test_security_headers_master_switch_off() -> None:
     """SECURITY_HEADERS_ENABLED=False suppresses every tier, opt-ins included."""
     s = make_settings(
-        **_BASE, ENVIRONMENT="production", SECURITY_HEADERS_ENABLED=False, **_OPT_IN
+        **_BASE,
+        ENVIRONMENT="production",
+        **_HOSTS,
+        SECURITY_HEADERS_ENABLED=False,
+        **_OPT_IN,
     )
     app = create_app(s, _router())
     client = TestClient(app, raise_server_exceptions=False)
@@ -230,7 +237,9 @@ def test_security_headers_master_switch_off() -> None:
 
 def test_hsts_disabled_when_max_age_zero() -> None:
     """HSTS_MAX_AGE=0 drops only the Strict-Transport-Security header."""
-    s = make_settings(**_BASE, ENVIRONMENT="production", HSTS_MAX_AGE=0, **_OPT_IN)
+    s = make_settings(
+        **_BASE, ENVIRONMENT="production", **_HOSTS, HSTS_MAX_AGE=0, **_OPT_IN
+    )
     app = create_app(s, _router())
     client = TestClient(app, raise_server_exceptions=False)
     resp = client.get("/api/health/")
@@ -316,7 +325,11 @@ def test_metrics_route_rejects_wrong_bearer() -> None:
 def test_hsts_without_include_subdomains() -> None:
     """HSTS_INCLUDE_SUBDOMAINS=False emits max-age alone, no includeSubDomains."""
     s = make_settings(
-        **_BASE, ENVIRONMENT="production", HSTS_INCLUDE_SUBDOMAINS=False, **_OPT_IN
+        **_BASE,
+        ENVIRONMENT="production",
+        **_HOSTS,
+        HSTS_INCLUDE_SUBDOMAINS=False,
+        **_OPT_IN,
     )
     app = create_app(s, _router())
     client = TestClient(app, raise_server_exceptions=False)
@@ -330,6 +343,7 @@ def test_custom_csp_override_in_production() -> None:
     s = make_settings(
         **_BASE,
         ENVIRONMENT="production",
+        **_HOSTS,
         CONTENT_SECURITY_POLICY=custom,
         **_OPT_IN,
     )

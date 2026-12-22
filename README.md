@@ -285,7 +285,7 @@ CONTRACT_RANGE=>=1.0.0 <2.0.0
 # API_VERSION=v1                 # default
 # CONTRACT_NAME=item-service     # defaults to PROJECT_NAME
 
-# Host validation — set in production to prevent host-header injection
+# Host validation — required in production (an empty value refuses startup)
 # ALLOWED_HOSTS=api.example.com
 
 # Docs gating — docs are auto-disabled in production (ENVIRONMENT=production)
@@ -702,12 +702,13 @@ detail) within one interval, with a `WARNING` log line
 
 | Variable | Default | Description |
 |---|---|---|
-| `ALLOWED_HOSTS` | `` (empty) | Comma-separated list of allowed `Host` headers, e.g. `api.example.com,localhost`. Empty = no restriction (permissive, suitable for dev). Set in production to prevent host-header injection. |
+| `ALLOWED_HOSTS` | `` (empty) | Comma-separated list of allowed `Host` headers, e.g. `api.example.com,localhost`. Empty outside production = no restriction and a startup warning naming the setting. **Required in production and under `STRICT_PRODUCTION_MODE`**: empty, `create_app` raises `ConfigurationError` (red-team R10). |
 
 > **TrustedHostMiddleware:** when `ALLOWED_HOSTS` is non-empty, `fastapi-m8` registers
 > Starlette's `TrustedHostMiddleware`. Requests with a `Host` header not in the list
-> are rejected with HTTP 400. `testserver` is automatically added in non-production so
-> pytest's `TestClient` works without extra configuration.
+> are rejected with HTTP 400. `testserver` is added only when `ENVIRONMENT=local` and
+> `STRICT_PRODUCTION_MODE` is off, so pytest's `TestClient` works without extra
+> configuration while `development` and `staging` deployments never accept it.
 
 ### Response Security Headers
 
@@ -757,7 +758,7 @@ inherited from `auth-sdk-m8`, and made *fatal* only when pointed at production.
 |---|---|---|
 | Config-health gate | `create_app` **auto-runs** `check_config_health` in its lifespan before the app signals ready — no manual wiring | any fatal check trips (raises `ConfigurationError`, app refuses to boot) |
 | `ACCESS_REVOCATION_FAILURE_MODE` | `fail_closed` by default — an unverifiable revocation check returns **503**; `fail_open` is a conscious opt-out, logged loudly and counted (`revocation_check_failures_total{mode="fail_open"}`) | never fatal (it *is* the degradation policy) |
-| `ALLOWED_HOSTS` | inherited from `CommonSettings`; unset = no host check (dev) | unset under `STRICT_PRODUCTION_MODE` (strict fatal); wildcard `*` under strict |
+| `ALLOWED_HOSTS` | inherited from `CommonSettings`; unset outside production = no host check and a startup warning | unset under `ENVIRONMENT=production` or `STRICT_PRODUCTION_MODE` (`create_app` and config-health); wildcard `*` under strict |
 | `EVENT_SIGNING_ENABLED` / `EVENT_SIGNING_ACCEPT_UNSIGNED` | inherited secure defaults (signing on, unsigned rejected); the gate fires through the consumer's auto-run config-health (item 7.x.1) | `ENABLED=false` under strict; `ACCEPT_UNSIGNED=true` under production or strict |
 | `METRICS_SCRAPE_CREDENTIAL` | unset = `/metrics` relies on network isolation only; set = constant-time `Authorization: Bearer` gate. **Must not equal any other secret** (refused at construction and at startup). | never fatal (network-isolation is a valid posture); reuse of any secret is fatal |
 | `HEALTH_DETAIL_CREDENTIAL` (items 9.3 + 9.4) | unset = `/health` returns a constant `{"status":"ok"}` to all callers (fail-closed liveness; real status never leaked); set = `X-Internal-Token` must match to receive the real aggregate status, per-check breakdown, and correct HTTP code. **Must not equal any other secret** (refused at construction and at startup). | never fatal (no credential = constant liveness response, which is a valid posture); reuse of any secret is fatal |

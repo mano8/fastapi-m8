@@ -457,13 +457,38 @@ def _add_cors_middleware(app: FastAPI, settings: ConsumerServiceSettings) -> Non
 def _add_trusted_host_middleware(
     app: FastAPI, settings: ConsumerServiceSettings
 ) -> None:
-    if not settings.ALLOWED_HOSTS:
-        return
-    hosts = list(settings.ALLOWED_HOSTS)
+    """
+    Register ``TrustedHostMiddleware`` from ``ALLOWED_HOSTS`` (red-team R10).
+
+    An empty ``ALLOWED_HOSTS`` raises ``ConfigurationError`` in production or
+    under ``STRICT_PRODUCTION_MODE``: such a service never starts without Host
+    validation. Elsewhere it logs a warning naming the setting and registers
+    nothing. ``testserver`` is added only when ``ENVIRONMENT`` is ``local``
+    and the strict posture is off, so a staging or development deployment
+    never accepts it.
+    """
     is_production = (
         settings.ENVIRONMENT == "production" or settings.STRICT_PRODUCTION_MODE
     )
-    if not is_production and "testserver" not in hosts:
+    if not settings.ALLOWED_HOSTS:
+        if is_production:
+            raise ConfigurationError(
+                "CONFIG: ALLOWED_HOSTS is not configured — set ALLOWED_HOSTS "
+                "to the public host name(s) before starting in production "
+                "(red-team R10)."
+            )
+        logger.warning(
+            "ALLOWED_HOSTS is not configured: Host headers are not validated "
+            "(ENVIRONMENT=%s). Set ALLOWED_HOSTS before deploying.",
+            settings.ENVIRONMENT,
+        )
+        return
+    hosts = list(settings.ALLOWED_HOSTS)
+    if (
+        not is_production
+        and settings.ENVIRONMENT == "local"
+        and "testserver" not in hosts
+    ):
         hosts = [*hosts, "testserver"]
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
 

@@ -2,9 +2,14 @@
 
 Validates that ``TrustedHostMiddleware`` behaves correctly under the
 ``ALLOWED_HOSTS`` lifecycle:
-- No ALLOWED_HOSTS → permissive; any Host is accepted.
-- ALLOWED_HOSTS set in dev (local/staging) → configured hosts pass; unlisted
+- No ALLOWED_HOSTS outside production → permissive, with a startup warning
+  naming the setting; any Host is accepted.
+- No ALLOWED_HOSTS in production or under STRICT_PRODUCTION_MODE →
+  ``create_app`` raises ``ConfigurationError`` (red-team R10).
+- ALLOWED_HOSTS set in ENVIRONMENT=local → configured hosts pass; unlisted
   hosts get 400; "testserver" is auto-added so the test client always works.
+- ALLOWED_HOSTS set in development or staging → "testserver" is NOT added
+  (red-team R10): a deployed environment never accepts it.
 - ALLOWED_HOSTS set in production or under STRICT_PRODUCTION_MODE → "testserver"
   is NOT auto-added; only explicitly listed hosts pass.
 
@@ -17,7 +22,10 @@ cases return 200 without a running lifespan.
 
 from __future__ import annotations
 
+import logging
+
 import pytest
+from auth_sdk_m8.core.exceptions import ConfigurationError
 from fastapi import APIRouter
 from httpx import ASGITransport, AsyncClient
 
@@ -71,6 +79,53 @@ async def test_no_allowed_hosts_permits_any_host() -> None:
     assert await _get(app, base_url="http://arbitrary.host.example") == 200
 
 
+@pytest.mark.parametrize("environment", ["local", "development", "staging"])
+@pytest.mark.parametrize("hosts", [None, []])
+def test_empty_hosts_outside_production_warn(
+    environment: str, hosts: list[str] | None, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Outside production an empty ALLOWED_HOSTS builds the app and warns (R10)."""
+    with caplog.at_level(logging.WARNING, logger="fastapi_m8._app"):
+        create_app(
+            make_settings(**_BASE, ENVIRONMENT=environment, ALLOWED_HOSTS=hosts),
+            _make_router(),
+        )
+    messages = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any(
+        m.startswith("ALLOWED_HOSTS is not configured") and environment in m
+        for m in messages
+    )
+
+
+@pytest.mark.parametrize(
+    "posture",
+    [
+        {"ENVIRONMENT": "production", **_PROD_CORS},
+        {"STRICT_PRODUCTION_MODE": True},
+        {"ENVIRONMENT": "staging", "STRICT_PRODUCTION_MODE": True},
+    ],
+)
+@pytest.mark.parametrize("hosts", [None, []])
+def test_empty_hosts_in_production_refuse_to_build(
+    posture: dict, hosts: list[str] | None
+) -> None:
+    """Production or strict with an empty ALLOWED_HOSTS never builds (R10)."""
+    with pytest.raises(ConfigurationError) as exc:
+        create_app(
+            make_settings(**_BASE, **posture, ALLOWED_HOSTS=hosts), _make_router()
+        )
+    assert str(exc.value).startswith("CONFIG: ALLOWED_HOSTS is not configured")
+
+
+def test_configured_hosts_do_not_warn(caplog: pytest.LogCaptureFixture) -> None:
+    """A configured ALLOWED_HOSTS logs no host warning."""
+    with caplog.at_level(logging.WARNING, logger="fastapi_m8._app"):
+        create_app(
+            make_settings(**_BASE, ALLOWED_HOSTS=["api.example.com"]), _make_router()
+        )
+    assert not [r for r in caplog.records if "ALLOWED_HOSTS" in r.getMessage()]
+
+
 # ── ALLOWED_HOSTS configured in dev (ENVIRONMENT=local) ──────────────────────
 
 
@@ -120,6 +175,23 @@ async def test_explicit_testserver_in_dev_accepted() -> None:
         service_version="1.0.0",
     )
     assert await _get(app, base_url="http://testserver") == 200
+
+
+# ── ALLOWED_HOSTS in a deployed non-production environment ───────────────────
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("environment", ["development", "staging"])
+async def test_deployed_env_does_not_add_testserver(environment: str) -> None:
+    """Development and staging never accept Host: testserver (R10)."""
+    app = create_app(
+        make_settings(
+            **_BASE, ENVIRONMENT=environment, ALLOWED_HOSTS=["api.example.com"]
+        ),
+        _make_router(),
+    )
+    assert await _get(app, base_url="http://testserver") == 400
+    assert await _get(app, base_url="http://api.example.com") == 200
 
 
 # ── ALLOWED_HOSTS in ENVIRONMENT=production ───────────────────────────────────
