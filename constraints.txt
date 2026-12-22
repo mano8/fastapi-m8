@@ -12,11 +12,12 @@ annotated-types==0.7.0
     # via pydantic
 anyio==4.16.0
     # via
+    #   auth-sdk-m8
     #   fastapi-m8
     #   fastapi-m8 (pyproject.toml)
     #   httpx
     #   starlette
-auth-sdk-m8[config,events,fastapi,issuer,observability,security]==3.6.0
+auth-sdk-m8[config,events,fastapi,issuer,observability,security]==3.6.1
     # via
     #   fastapi-m8
     #   fastapi-m8 (pyproject.toml)
