@@ -7,7 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · Versioning: 
 
 ## [4.9.0] - Unreleased
 
-Minor release in progress (`X21`): requires `auth-sdk-m8` 3.6.0 and its
+Minor release in progress (`X21`): requires `auth-sdk-m8` 3.6.1 and its
 `issuer` extra, and adds the consumer-declared issuer requirement. Later
 changes of this release add to this entry; the release dates it.
 
@@ -33,8 +33,9 @@ never the value. Check every service env before moving to this release:
   is empty, before the lifespan's config-health check. A `development` or
   `staging` deployment no longer accepts `Host: testserver`; list it
   explicitly where a test needs it.
-- The `auth-sdk-m8` 3.5.0 and 3.6.0 operator actions apply as well (see
-  *Changed*).
+- The `auth-sdk-m8` 3.5.0 and 3.6.0 operator actions apply as well, and
+  3.6.1 refuses a plain `http` URL with a non-ASCII host unless
+  `ALLOW_INTERNAL_HTTP=true` (see *Changed*).
 
 ### Added
 
@@ -117,14 +118,18 @@ never the value. Check every service env before moving to this release:
 
 ### Changed
 
-- `auth-sdk-m8` floor `>=3.6.0,<4.0.0` with the `issuer` extra
-  (`pyproject.toml`); `constraints.txt` and `constraints-all.txt` pin `3.6.0`.
+- `auth-sdk-m8` floor `>=3.6.1,<4.0.0` with the `issuer` extra
+  (`pyproject.toml`); `constraints.txt` and `constraints-all.txt` pin `3.6.1`.
   Through 3.5.0 every setting has a validation class: placeholder values,
   malformed secrets, reused secrets and mistyped environment keys refuse
   startup. Through 3.6.0 an empty `ALLOWED_HOSTS` refuses startup in
-  production. See the `auth-sdk-m8` 3.5.0 *Operator action before upgrading*
-  list before moving a service to this release.
-- `COMPAT_MATRIX` row `4.9` → `auth-sdk-m8>=3.6.0,<4.0.0`; README
+  production. Through 3.6.1 plain `http` to a single-label service name,
+  `localhost` or loopback needs no `ALLOW_INTERNAL_HTTP` at runtime either,
+  sentry_sdk's own `SENTRY_*` keys no longer refuse startup, the issuer
+  `/meta` client is bounded in wall-clock time, and a non-ASCII plain-`http`
+  host needs `https` or the opt-in. See the `auth-sdk-m8` 3.5.0 *Operator
+  action before upgrading* list before moving a service to this release.
+- `COMPAT_MATRIX` row `4.9` → `auth-sdk-m8>=3.6.1,<4.0.0`; README
   Compatibility row `4.9.0`.
 - The `COMPAT_MATRIX` install hint names the `events` and `issuer` extras.
 - Test fixtures use distinct secrets of the SDK's `secret.transport` class (#68).
