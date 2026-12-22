@@ -28,6 +28,7 @@ from auth_sdk_m8.security.headers import add_security_headers_middleware
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
+from pydantic import SecretStr
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from fastapi_m8 import _issuer_drift
@@ -196,14 +197,15 @@ def _check_credential_no_reuse(settings: ConsumerServiceSettings) -> None:
     bootstrap secret, the operational credentials and the signing keys are
     each independently rotatable. ``CommonSettings`` refuses a reuse at
     construction; this boot-time check also covers a settings object built
-    without validation. The message names the fields, never the value.
+    without validation, where a secret may be a plain ``str``. The message
+    names the fields, never the value.
     """
     seen: dict[str, str] = {}
     for name in fields_of_class(type(settings), *SECRET_CLASSES):
         value = getattr(settings, name, None)
         if value is None:
             continue
-        raw = value.get_secret_value()
+        raw = value.get_secret_value() if isinstance(value, SecretStr) else str(value)
         if raw in seen:
             raise ConfigurationError(
                 f"CONFIG: {name} must not equal {seen[raw]} — every secret of "
