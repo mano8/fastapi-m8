@@ -600,7 +600,11 @@ async def test_included_router_reachable(test_app) -> None:
 def test_production_env_gates_all_doc_urls(test_router: APIRouter) -> None:
     """ENVIRONMENT=production + SET_*=True → all three doc URLs are None (gated off)."""
     s = make_settings(
-        ENVIRONMENT="production", SET_OPEN_API=True, SET_DOCS=True, SET_REDOC=True
+        ENVIRONMENT="production",
+        ALLOWED_HOSTS=["api.example.com"],
+        SET_OPEN_API=True,
+        SET_DOCS=True,
+        SET_REDOC=True,
     )
     app = create_app(s, test_router)
     assert app.openapi_url is None

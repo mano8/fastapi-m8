@@ -28,6 +28,11 @@ never the value. Check every service env before moving to this release:
   are capped at `3600`; the fractional timeouts refuse `nan` and `inf`.
 - `API_KEY_INTROSPECTION_URL` with plain `http` to a dotted host needs
   `ALLOW_INTERNAL_HTTP=true`; userinfo and fragments are refused.
+- `ALLOWED_HOSTS` must be set in production and under
+  `STRICT_PRODUCTION_MODE`: `create_app` raises `ConfigurationError` when it
+  is empty, before the lifespan's config-health check. A `development` or
+  `staging` deployment no longer accepts `Host: testserver`; list it
+  explicitly where a test needs it.
 - The `auth-sdk-m8` 3.5.0 and 3.6.0 operator actions apply as well (see
   *Changed*).
 
@@ -86,6 +91,14 @@ never the value. Check every service env before moving to this release:
   Report-only: it never stops a running service. A consumer with `JWKS_URI`
   set and no `IssuerRequirement` now reads `degraded` in its credentialed
   detail (code `issuer-requirement-undeclared`) until it declares one.
+- **Host validation fails closed** (red-team `R10`). An empty
+  `ALLOWED_HOSTS` under `ENVIRONMENT=production` or `STRICT_PRODUCTION_MODE`
+  makes `create_app()` raise `ConfigurationError` naming the setting, where it
+  used to skip `TrustedHostMiddleware` silently; elsewhere it logs a warning
+  naming the setting. `testserver` is added to the allowlist only with
+  `ENVIRONMENT=local` and strict mode off, so `development` and `staging`
+  stop accepting it. `auth-sdk-m8` 3.6.0 refuses the same empty value in the
+  lifespan config-health check.
 - **Every `ConsumerServiceSettings` field has a validation class**
   (settings-validation `SV4`, auth-sdk-m8 `SV-D2`). The three transport
   credentials are `secret.transport` and listed in `secret_fields` /

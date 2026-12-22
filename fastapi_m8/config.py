@@ -134,9 +134,10 @@ class ConsumerServiceSettings(
     )
     # ``ALLOWED_HOSTS`` (host allowlist for TrustedHostMiddleware) is owned by
     # ``CommonSettings`` (auth-sdk-m8) — the single source of truth. Unset/empty
-    # (default ``None``) = middleware not registered (permissive, safe for dev);
-    # in production set your public hostname(s), e.g. "api.example.com". Its
-    # production/strict gating lives in ``check_config_health``.
+    # (default ``None``) outside production = middleware not registered and a
+    # startup warning; in production or under STRICT_PRODUCTION_MODE an empty
+    # value refuses startup (``create_app`` and ``check_config_health``, R10).
+    # Set your public hostname(s), e.g. "api.example.com".
 
     # Response security-header knobs (SECURITY_HEADERS_ENABLED, HSTS_ENABLED,
     # HSTS_MAX_AGE, HSTS_INCLUDE_SUBDOMAINS, CONTENT_SECURITY_POLICY_ENABLED,
