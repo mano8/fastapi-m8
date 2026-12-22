@@ -207,6 +207,28 @@ async def test_secret_reuse_is_a_fatal_startup_error(
 
 
 @pytest.mark.anyio
+async def test_secret_reuse_as_a_plain_str_is_a_fatal_startup_error(
+    test_router: APIRouter,
+) -> None:
+    """An unvalidated plain-str secret is compared, not an AttributeError."""
+    s = make_settings(
+        **_BASE,
+        PRIVATE_API_SECRET=SecretStr(PRIVATE_API_KEY),
+        HEALTH_DETAIL_CREDENTIAL=SecretStr(_HEALTH_CRED),
+    )
+    # model_copy keeps the update's type: a plain str where SecretStr belongs.
+    s = s.model_copy(update={"METRICS_SCRAPE_CREDENTIAL": _HEALTH_CRED})
+    a = create_app(s, test_router)
+    with pytest.raises(ConfigurationError, match="must not equal") as exc_info:
+        async with a.router.lifespan_context(a):
+            pass
+    message = str(exc_info.value)
+    assert "METRICS_SCRAPE_CREDENTIAL" in message
+    assert "HEALTH_DETAIL_CREDENTIAL" in message
+    assert _HEALTH_CRED not in message
+
+
+@pytest.mark.anyio
 async def test_distinct_credentials_do_not_raise(test_router: APIRouter) -> None:
     """Distinct HEALTH_DETAIL_CREDENTIAL and METRICS_SCRAPE_CREDENTIAL are accepted."""
     s = make_settings(
