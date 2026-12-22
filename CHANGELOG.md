@@ -70,9 +70,11 @@ never the value. Check every service env before moving to this release:
 - **Opt-in issuer startup gate** (`T8`). With `JWKS_URI` set and
   `AppLifecycle.issuer_requirement` declared, `create_app()` reads the
   issuer's `/meta` (URL derived from `JWKS_URI`, no redirects, no
-  credentials, capped body) after the config-health check and before caller
-  validators. It retries `502`/`503`/`504`, timeouts and transport errors
-  within a 30 s deadline (5 s per attempt, back-off from 0.5 s doubling),
+  credentials, capped body; a body nested past the JSON decoder's limit is
+  `issuer-meta-invalid`, never a crash) after the config-health check and
+  before caller validators. It retries `502`/`503`/`504`, timeouts and transport errors
+  within a 30 s deadline (5 s of wall-clock time per attempt, body included,
+  so a trickled body cannot hold startup; back-off from 0.5 s doubling),
   checks the issuer's identity before its version, and refuses startup with
   `IssuerCompatibilityError` on any other outcome. A service that declares
   nothing keeps starting and logs `issuer-requirement-undeclared` when

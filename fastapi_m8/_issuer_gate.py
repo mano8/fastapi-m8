@@ -22,6 +22,8 @@ import anyio
 import httpx
 from auth_sdk_m8.core.exceptions import ConfigurationError
 from auth_sdk_m8.issuer.compatibility import (
+    ISSUER_META_INVALID,
+    ISSUER_UNREACHABLE,
     ISSUER_VERSION_UNSUPPORTED,
     IssuerCompatibility,
     IssuerFetchError,
@@ -108,6 +110,36 @@ def _default_client() -> httpx.AsyncClient:
     return httpx.AsyncClient(follow_redirects=False, trust_env=True)
 
 
+async def _fetch_once(
+    url: str, client: httpx.AsyncClient, timeout: float
+) -> IssuerMetaResult:
+    """
+    GET ``/meta`` once, within *timeout* seconds of wall-clock time.
+
+    ``fetch_issuer_meta`` hands *timeout* to httpx, which applies it to each
+    network operation, so a body trickled a byte at a time never trips it.
+    The whole attempt is bounded here; running out is ``issuer-unreachable``
+    (retryable). A body nested deeply enough to exhaust the JSON decoder's
+    recursion is ``issuer-meta-invalid``, like any other body that is not a
+    document.
+    """
+    try:
+        with anyio.fail_after(timeout):
+            return await fetch_issuer_meta(url, client=client, timeout=timeout)
+    except TimeoutError:
+        return IssuerFetchError(
+            code=ISSUER_UNREACHABLE,
+            retryable=True,
+            reason=f"issuer /meta attempt exceeded {timeout:g} s",
+        )
+    except RecursionError:
+        return IssuerFetchError(
+            code=ISSUER_META_INVALID,
+            retryable=False,
+            reason="issuer /meta body is nested too deeply",
+        )
+
+
 async def _fetch_until_deadline(
     url: str,
     policy: IssuerCheckPolicy,
@@ -129,7 +161,7 @@ async def _fetch_until_deadline(
         attempt += 1
         remaining = policy.deadline_seconds - (clock() - start)
         timeout = min(policy.attempt_timeout_seconds, max(remaining, 0.0))
-        result = await fetch_issuer_meta(url, client=client, timeout=timeout)
+        result = await _fetch_once(url, client, timeout)
         outcome = result.code if isinstance(result, IssuerFetchError) else "answered"
         logger.info("issuer-check attempt=%d url=%s outcome=%s", attempt, url, outcome)
         if not (isinstance(result, IssuerFetchError) and result.retryable):

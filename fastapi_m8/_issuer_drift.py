@@ -29,7 +29,7 @@ from auth_sdk_m8.issuer.compatibility import (
     ISSUER_VERSION_UNSUPPORTED,
     IssuerCompatibility,
 )
-from auth_sdk_m8.issuer.meta_client import derive_issuer_meta_url, fetch_issuer_meta
+from auth_sdk_m8.issuer.meta_client import derive_issuer_meta_url
 
 from fastapi_m8 import _issuer_gate
 from fastapi_m8._health import HealthCheckResult, HealthStatus
@@ -119,8 +119,9 @@ class IssuerDriftReport:
         """
         Re-read the issuer's ``/meta`` once and record the verdict.
 
-        One attempt, bounded by the policy's attempt timeout, no retry. Never
-        raises: an unexpected error is logged and the last verdict is kept.
+        One attempt, bounded in wall-clock time by the policy's attempt
+        timeout, no retry. Never raises: an unexpected error is logged and the
+        last verdict is kept.
         """
         if self.requirement is None:
             return
@@ -128,8 +129,8 @@ class IssuerDriftReport:
             url = derive_issuer_meta_url(self.jwks_uri)
             factory = self._client_factory or _issuer_gate._default_client
             async with factory() as client:
-                result = await fetch_issuer_meta(
-                    url, client=client, timeout=self.policy.attempt_timeout_seconds
+                result = await _issuer_gate._fetch_once(
+                    url, client, self.policy.attempt_timeout_seconds
                 )
             self.record(_issuer_gate._judge(result, self.requirement))
         except Exception as exc:  # report-only: never let a re-check escape

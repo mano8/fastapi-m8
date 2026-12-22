@@ -1,8 +1,10 @@
 """Tests for the issuer startup gate (T8): one test per branch of the contract."""
 
 import logging
-from collections.abc import Callable
+import time
+from collections.abc import AsyncIterator, Callable
 
+import anyio
 import httpx
 import pytest
 from auth_sdk_m8.core.exceptions import ConfigurationError
@@ -523,3 +525,80 @@ async def test_create_app_without_a_declaration_starts_and_fetches_nothing(
         pass
     assert order == ["caller"]
     assert seen == []
+
+
+# ── hostile bodies: the attempt bound holds in wall-clock time ────────────────
+
+
+class TrickleStream(httpx.AsyncByteStream):
+    """A body that sends one byte, then waits, forever."""
+
+    def __init__(self, pause: float) -> None:
+        self.pause = pause
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        while True:
+            yield b" "
+            await anyio.sleep(self.pause)
+
+
+def trickle(pause: float = 0.05) -> Handler:
+    """Answer 200 with a body that never ends (no httpx timeout fires on it)."""
+    return lambda request: httpx.Response(200, stream=TrickleStream(pause))
+
+
+async def test_a_trickled_body_is_cut_at_the_attempt_timeout() -> None:
+    """A body that never ends is unreachable after the attempt timeout, retried."""
+    policy = IssuerCheckPolicy(
+        deadline_seconds=0.6, attempt_timeout_seconds=0.2, initial_backoff_seconds=0.1
+    )
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return trickle()(request)
+
+    start = time.monotonic()
+    with anyio.fail_after(5):  # a regression fails here instead of hanging
+        with pytest.raises(IssuerCompatibilityError) as exc:
+            await check_issuer_compatibility(
+                JWKS,
+                REQ,
+                policy,
+                client_factory=lambda: httpx.AsyncClient(
+                    transport=httpx.MockTransport(handler)
+                ),
+            )
+    assert exc.value.code == "issuer-unreachable"
+    assert "attempt exceeded 0.2 s" in exc.value.verdict.reason
+    assert len(requests) >= 2
+    assert time.monotonic() - start < 2.0
+
+
+async def test_a_deeply_nested_body_is_invalid_not_a_crash() -> None:
+    """JSON nested 60000 deep under the byte cap is issuer-meta-invalid.
+
+    Python 3.12 and 3.13 decode it into a ``RecursionError``; 3.14 reports a
+    decode error. Either way the gate refuses with a verdict, once.
+    """
+    outcome, recorder, _ = await run(
+        sequence(httpx.Response(200, content=b"[" * 60000))
+    )
+    assert isinstance(outcome, IssuerCompatibilityError)
+    assert outcome.code == "issuer-meta-invalid"
+    assert len(recorder.requests) == 1
+
+
+async def test_a_recursion_error_is_issuer_meta_invalid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A RecursionError while reading /meta is a verdict, never a crash."""
+
+    async def nested(*args: object, **kwargs: object) -> object:
+        raise RecursionError
+
+    monkeypatch.setattr(_issuer_gate, "fetch_issuer_meta", nested)
+    outcome, _, _ = await run(sequence(ok()))
+    assert isinstance(outcome, IssuerCompatibilityError)
+    assert outcome.code == "issuer-meta-invalid"
+    assert "nested too deeply" in outcome.verdict.reason
