@@ -632,7 +632,10 @@ which a fleet view reads as `unknown`.
   timer starts after the startup validators pass and stops at shutdown;
   `/health` traffic never triggers a fetch.
 - The check itself only reads the last verdict and appears **only in the
-  credentialed `/health` detail**; the ungated `/health` body is unchanged.
+  `/health` detail**, which is credentialed unless
+  `HealthConfig(detail_public=True)`; the ungated `/health` body is
+  unchanged. With `detail_public=True`, anyone can read the issuer version,
+  the declared range and the `ALLOW_UNSUPPORTED_ISSUER` state.
 - Status: `compatible` is `ok` (`below_recommended` is flagged in `meta`);
   `unknown` (unreachable, invalid or unversioned issuer, or no declared
   requirement: code `issuer-requirement-undeclared`) is `degraded`;
@@ -803,7 +806,7 @@ app = create_app(
 | `checks` | `None` | List of async callables returning `HealthCheckResult` |
 | `timeout` | `0.5` | Per-check timeout in seconds |
 | `policy` | `LENIENT` | `LENIENT` or `STRICT` — controls when 503 is returned |
-| `detail_public` | `False` | Expose per-check detail without authentication |
+| `detail_public` | `False` | Expose per-check detail, every check's `meta` included (the issuer drift report's too), without authentication |
 | `detail_authorizer` | `None` | Custom async callable; receives `Request`, returns `bool` |
 | `cache_ttl` | `2.0` | Seconds to cache health results |
 

@@ -10,7 +10,8 @@ health check and starts its timer:
   own schedule: ``/health`` traffic never triggers a fetch (``E21``);
 * the check only reads the last verdict, so it is cheap and never blocks;
 * the report never raises and never stops a running consumer: it is shown
-  only in the credentialed ``/health`` detail.
+  only in the ``/health`` detail, which is credentialed unless
+  ``HealthConfig(detail_public=True)`` publishes every check's detail.
 
 Status mapping: ``compatible`` is ``ok``; ``unknown`` (unreachable, invalid,
 unversioned, or no declared requirement) is ``degraded``; ``incompatible`` is
