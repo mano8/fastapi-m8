@@ -40,6 +40,7 @@ from tests.test_issuer_gate import (
     Recorder,
     ok,
     sequence,
+    trickle,
 )
 
 pytestmark = pytest.mark.anyio
@@ -174,6 +175,18 @@ async def test_refresh_fetches_once_without_retry() -> None:
     await drift.refresh()
     assert [str(r.url) for r in recorder.requests] == [META]
     assert all(c.is_closed for c in recorder.clients)
+
+
+async def test_a_trickled_recheck_is_cut_at_the_attempt_timeout() -> None:
+    """A re-check against a body that never ends gives up in wall-clock time."""
+    policy = IssuerCheckPolicy(attempt_timeout_seconds=0.2)
+    drift, recorder, _ = report(trickle(), policy=policy)
+    with anyio.fail_after(5):  # a regression fails here instead of hanging
+        await drift.refresh()
+    assert len(recorder.requests) == 1
+    assert drift.verdict is not None
+    assert drift.verdict.code == "issuer-unreachable"
+    assert (await drift()).status is HealthStatus.DEGRADED
 
 
 async def test_undeclared_report_never_fetches() -> None:
