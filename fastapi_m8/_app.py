@@ -10,7 +10,7 @@ from __future__ import annotations
 import inspect
 import logging
 import time
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -30,6 +30,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from fastapi_m8 import _issuer_drift
 from fastapi_m8._compat import _COMPAT_STATE, _assert_compat
 from fastapi_m8._health import (
     DEFAULT_TIMEOUT,
@@ -41,6 +42,7 @@ from fastapi_m8._health import (
     run_check,
 )
 from fastapi_m8._issuer import IssuerRequirement, raise_minimum
+from fastapi_m8._issuer_drift import IssuerDriftReport
 from fastapi_m8._issuer_gate import IssuerCheckPolicy, check_issuer_compatibility
 from fastapi_m8._version import __version__
 
@@ -125,13 +127,40 @@ def _mark_ready(app: FastAPI) -> None:
     app.state.ready_since = time.monotonic()
 
 
+#: A task run in the background while the app serves.
+BackgroundTask = Callable[[], Coroutine[Any, Any, None]]
+
+
+@asynccontextmanager
+async def _background_tasks(
+    tasks: Sequence[BackgroundTask],
+) -> AsyncGenerator[None, None]:
+    """Run *tasks* in a task group while the app serves; cancel them on exit."""
+    if not tasks:
+        yield
+        return
+    async with anyio.create_task_group() as tg:
+        for task in tasks:
+            tg.start_soon(task)
+        try:
+            yield
+        finally:
+            tg.cancel_scope.cancel()
+
+
 def _build_lifespan(
     auth_deps: AuthDeps | None,
     db_engine: DbEngine | None,
     startup_validators: list[StartupValidator] | None,
     lifespan_extras: Callable | None,
+    background: Sequence[BackgroundTask] = (),
 ) -> Callable:
-    """Return an asynccontextmanager lifespan for the app."""
+    """
+    Return an asynccontextmanager lifespan for the app.
+
+    *background* tasks start once the startup validators pass and are
+    cancelled before teardown.
+    """
 
     async def _run_startup() -> None:
         for v in startup_validators or []:
@@ -146,13 +175,14 @@ def _build_lifespan(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # type: ignore[misc]
         await _run_startup()
-        if lifespan_extras is not None:
-            async with lifespan_extras(app):
+        async with _background_tasks(background):
+            if lifespan_extras is not None:
+                async with lifespan_extras(app):
+                    _mark_ready(app)
+                    yield
+            else:
                 _mark_ready(app)
                 yield
-        else:
-            _mark_ready(app)
-            yield
         await _teardown()
 
     return lifespan
@@ -226,9 +256,39 @@ def _effective_issuer_requirement(
         raise ConfigurationError(f"ISSUER_MIN_SUPPORTED_VERSION {exc}") from exc
 
 
+def _issuer_check_policy(settings: ConsumerServiceSettings) -> IssuerCheckPolicy:
+    """Return the gate policy the issuer settings describe."""
+    return IssuerCheckPolicy(
+        deadline_seconds=float(settings.ISSUER_CHECK_DEADLINE_SECONDS),
+        attempt_timeout_seconds=float(settings.ISSUER_CHECK_ATTEMPT_TIMEOUT_SECONDS),
+        allow_unsupported=settings.ALLOW_UNSUPPORTED_ISSUER,
+    )
+
+
+def _build_issuer_drift_report(
+    settings: ConsumerServiceSettings,
+    requirement: IssuerRequirement | None,
+) -> IssuerDriftReport | None:
+    """
+    Return the drift report (``C-10``) when the gate runs, else ``None``.
+
+    The gate runs whenever ``JWKS_URI`` is set; without a declared
+    requirement the report shows ``unknown`` and never fetches (``E18``).
+    """
+    if not settings.JWKS_URI:
+        return None
+    return IssuerDriftReport(
+        settings.JWKS_URI,
+        requirement,
+        _issuer_check_policy(settings),
+        interval_seconds=_issuer_drift.ISSUER_DRIFT_INTERVAL_SECONDS,
+    )
+
+
 def _build_issuer_compat_validator(
     settings: ConsumerServiceSettings,
     requirement: IssuerRequirement | None,
+    drift: IssuerDriftReport | None = None,
 ) -> StartupValidator:
     """
     Return the startup validator that gates the service on its token issuer.
@@ -237,16 +297,17 @@ def _build_issuer_compat_validator(
     ``JWKS_URI`` unset, or no declared requirement, it logs a warning and
     lets the service start; otherwise it reads the issuer's ``/meta`` within
     a deadline and raises ``IssuerCompatibilityError`` (a
-    ``ConfigurationError``) unless the issuer is compatible.
+    ``ConfigurationError``) unless the issuer is compatible. The verdict it
+    starts with seeds the *drift* report.
     """
-    policy = IssuerCheckPolicy(
-        deadline_seconds=float(settings.ISSUER_CHECK_DEADLINE_SECONDS),
-        attempt_timeout_seconds=float(settings.ISSUER_CHECK_ATTEMPT_TIMEOUT_SECONDS),
-        allow_unsupported=settings.ALLOW_UNSUPPORTED_ISSUER,
-    )
+    policy = _issuer_check_policy(settings)
 
     async def _validate_issuer_compat() -> None:
-        await check_issuer_compatibility(settings.JWKS_URI, requirement, policy)
+        verdict = await check_issuer_compatibility(
+            settings.JWKS_URI, requirement, policy
+        )
+        if drift is not None:
+            drift.record(verdict)
 
     return _validate_issuer_compat
 
@@ -456,6 +517,32 @@ def _register_meta_routes(
     )
 
 
+def _build_app_lifespan(
+    settings: ConsumerServiceSettings,
+    lc: AppLifecycle,
+    issuer_requirement: IssuerRequirement | None,
+    drift: IssuerDriftReport | None,
+) -> Callable:
+    """
+    Return the app lifespan: framework validators first, then the caller's.
+
+    Order: config health, the issuer gate (seeding *drift*), the caller's
+    validators. The drift timer runs in the background while the app serves
+    when a requirement is declared.
+    """
+    startup_validators = [
+        _build_config_health_validator(settings),
+        _build_issuer_compat_validator(settings, issuer_requirement, drift),
+        *(lc.startup_validators or []),
+    ]
+    background: list[BackgroundTask] = (
+        [drift.run] if drift is not None and drift.enabled else []
+    )
+    return _build_lifespan(
+        lc.auth_deps, lc.db_engine, startup_validators, lc.lifespan_extras, background
+    )
+
+
 def create_app(
     settings: ConsumerServiceSettings,
     router: APIRouter,
@@ -493,16 +580,10 @@ def create_app(
     h = health or HealthConfig()
     lc = lifecycle or AppLifecycle()
     issuer_requirement = _effective_issuer_requirement(settings, lc.issuer_requirement)
-    checks = list(h.checks or [])
-    startup_validators = [
-        _build_config_health_validator(settings),
-        _build_issuer_compat_validator(settings, issuer_requirement),
-        *(lc.startup_validators or []),
-    ]
+    drift = _build_issuer_drift_report(settings, issuer_requirement)
+    checks = [*(h.checks or []), *([drift] if drift else [])]
     app = FastAPI(
-        lifespan=_build_lifespan(
-            lc.auth_deps, lc.db_engine, startup_validators, lc.lifespan_extras
-        ),
+        lifespan=_build_app_lifespan(settings, lc, issuer_requirement, drift),
         **_openapi_config(settings, service_name, service_version),
     )
     _init_app_state(app)

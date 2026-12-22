@@ -623,6 +623,30 @@ The consumer's own `/meta` publishes the **effective** requirement (after
 `contract.issuer_recommended_minimum`. Without a declaration both are absent,
 which a fleet view reads as `unknown`.
 
+**Drift report.** The startup gate checks the issuer once. Whenever
+`JWKS_URI` is set, `create_app()` also registers a health check named
+`issuer_compatibility` that keeps the verdict current:
+
+- With a declared requirement, a timer re-reads the issuer's `/meta` every
+  300 s: one request, bounded by `ISSUER_CHECK_ATTEMPT_TIMEOUT_SECONDS`. The
+  timer starts after the startup validators pass and stops at shutdown;
+  `/health` traffic never triggers a fetch.
+- The check itself only reads the last verdict and appears **only in the
+  credentialed `/health` detail**; the ungated `/health` body is unchanged.
+- Status: `compatible` is `ok` (`below_recommended` is flagged in `meta`);
+  `unknown` (unreachable, invalid or unversioned issuer, or no declared
+  requirement: code `issuer-requirement-undeclared`) is `degraded`;
+  `incompatible` is `fail`, except a version miss admitted by
+  `ALLOW_UNSUPPORTED_ISSUER`, which is `degraded`.
+- `meta` carries `verdict`, `code`, `allow_unsupported_issuer`,
+  `observed_version` (escaped), `expected`, `below_recommended` and
+  `checked_seconds_ago`.
+
+The report never raises and never stops a running service: an issuer
+downgraded after startup shows as `fail` (and a `503` on the credentialed
+detail) within one interval, with a `WARNING` log line
+`issuer-drift verdict=<code>`.
+
 ### Health Detail Gating (items 9.3 + 9.4)
 
 | Variable | Default | Description |
