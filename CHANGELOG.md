@@ -5,11 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · Versioning: 
 
 ---
 
-## [4.9.0] - Unreleased
+## [4.9.0] - 2026-12-24
 
-Minor release in progress (`X21`): requires `auth-sdk-m8` 3.6.1 and its
-`issuer` extra, and adds the consumer-declared issuer requirement. Later
-changes of this release add to this entry; the release dates it.
+Minor release: a consumer can declare the token issuer it accepts and refuse
+to start against one it does not support, `/health` reports issuer drift,
+every `ConsumerServiceSettings` field has a validation class, and an empty
+`ALLOWED_HOSTS` refuses startup in production. It requires `auth-sdk-m8` 3.6.1
+and its `issuer` extra. The issuer gate is opt-in and the API is additive, but
+values that 4.8.x accepted can now refuse startup: work through *Operator
+action before upgrading* before moving a service to this release.
 
 ### Operator action before upgrading
 
@@ -118,6 +122,10 @@ never the value. Check every service env before moving to this release:
 - The pinned constraints move past published advisories: anyio, certifi,
   cryptography and dnspython (runtime), filelock, msgpack and urllib3 (dev)
   (#64).
+- CI audits the pinned constraints. The security job ran `pip-audit` only on
+  a fresh install, which resolves the newest versions, so the advisories of
+  #64 in `constraints.txt` and `constraints-all.txt` went unreported. A new
+  step audits both files, and a CI policy test keeps it (#72).
 
 ### Changed
 
