@@ -54,6 +54,23 @@ def test_pypi_publish_job_uses_protected_environment() -> None:
     assert name, "pypi-publish environment must have a non-empty name."
 
 
+def test_release_build_checks_the_tag_before_building() -> None:
+    """release-build refuses a tag other than v<pyproject version> before the build.
+
+    A tag such as ``v.4.9.0`` would otherwise surface only in the SBOM job's
+    version assertion, after the build, with a message that does not name it.
+    The tag reaches the shell through ``env``, never through interpolation.
+    """
+    steps = _load_yaml(PIPY_YML)["jobs"]["release-build"]["steps"]
+    names = [step.get("name", "") for step in steps]
+    check = names.index("Check the release tag names this version")
+    assert check < names.index("Build release distributions")
+    step = steps[check]
+    assert step["env"]["TAG"] == "${{ github.event.release.tag_name }}"
+    assert '"v${version}"' in step["run"]
+    assert "${{" not in step["run"]
+
+
 # ── 11.7  CI workflow consolidation — one canonical gate ────────────────────
 
 
