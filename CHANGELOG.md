@@ -5,15 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · Versioning: 
 
 ---
 
-## [4.10.0] - Unreleased
+## [4.10.0] - 2027-01-01
 
-Minor release in progress (`X22`): requires `auth-sdk-m8` 3.6.2, where a
-structured setting can come from `<FIELD>_FILE` and a `<FIELD>_FILE` key may
-sit in the `.env` file. Consumers get both through `ConsumerServiceSettings`,
-with no `auth_sdk_m8` import and no code change. It also re-exports the two
-SDK names consumers still imported directly and adds a test helper, so a
-service and its test suite need no `auth_sdk_m8` import. Later changes of
-this release add to this entry; the release dates it.
+Minor release: requires `auth-sdk-m8` 3.6.2, where a structured setting can
+come from `<FIELD>_FILE` and a `<FIELD>_FILE` key may sit in the `.env` file.
+Consumers get both through `ConsumerServiceSettings`, with no `auth_sdk_m8`
+import and no code change. It also re-exports the two SDK names consumers
+still imported directly and adds a test helper, so a service and its test
+suite need no `auth_sdk_m8` import. The API is additive and no rule is
+stricter.
 
 ### Added
 
