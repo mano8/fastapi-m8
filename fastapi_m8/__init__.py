@@ -12,6 +12,7 @@ Tier 1 — everyday service API::
 Tier 1 — remote API-key principal (issuer introspection)::
 
     from fastapi_m8 import API_KEY_HEADER, derive_api_key_introspection_url
+    from fastapi_m8 import ApiKeyPrincipal, ApiKeyCapabilityCeilingError
     from fastapi_m8 import ApiKeyIntrospectionError, ApiKeyQuotaExceededError
     from fastapi_m8 import audit_api_key_routes, BareApiKeyDependency
 
@@ -53,10 +54,19 @@ directly)::
     from fastapi_m8 import find_dotenv, render_metrics, REGISTRY
     from fastapi_m8 import make_scrape_credential_guard
     from fastapi_m8 import make_internal_token_authorizer, ConfigurationError
+    from fastapi_m8 import ServiceMeta
+
+Settings validation classes (``fastapi_m8.config``), to classify a service's
+own settings fields::
+
+    from fastapi_m8.config import secret_transport, secret_password
+    from fastapi_m8.config import secret_material, identifier, url, host, path
+    from fastapi_m8.config import text, number, seconds, enum, flag
+    from fastapi_m8.config import structured_list, structured_text, SettingClass
 
 Test helpers (``fastapi_m8.testing``)::
 
-    from fastapi_m8.testing import dotenv_lookup_disabled
+    from fastapi_m8.testing import dotenv_lookup_disabled, assert_settings_audit
 
 ``BaseController`` and ``TimestampMixin`` are the only two of those that need
 the ``[db]`` extra; both are resolved lazily — see ``__getattr__`` below.
@@ -74,7 +84,10 @@ from typing import TYPE_CHECKING, Any
 # never a direct auth-sdk-m8 dependency.
 from auth_sdk_m8 import has_superuser_privileges
 from auth_sdk_m8.authorization import has_minimum_role
-from auth_sdk_m8.core.exceptions import ConfigurationError
+from auth_sdk_m8.core.exceptions import (
+    ApiKeyCapabilityCeilingError,
+    ConfigurationError,
+)
 from auth_sdk_m8.issuer import (
     ISSUER_IDENTITY_MISMATCH,
     ISSUER_META_INVALID,
@@ -87,7 +100,9 @@ from auth_sdk_m8.issuer import (
 )
 from auth_sdk_m8.observability.metrics import REGISTRY
 from auth_sdk_m8.observability.metrics import render as render_metrics
+from auth_sdk_m8.schemas.api_key import ApiKeyPrincipal
 from auth_sdk_m8.schemas.base import ResponseMessage, ResponseModelBase, RoleType
+from auth_sdk_m8.schemas.meta import ServiceMeta
 from auth_sdk_m8.schemas.shared import ValidationConstants
 from auth_sdk_m8.schemas.user import UserModel
 from auth_sdk_m8.security.consumer_auth import (
@@ -229,6 +244,8 @@ __all__ = [
     "ConsumerServiceSettings",
     # Tier 1 — remote API-key principal (§3.12)
     "API_KEY_HEADER",
+    "ApiKeyPrincipal",
+    "ApiKeyCapabilityCeilingError",
     "ApiKeyIntrospectionError",
     "ApiKeyQuotaExceededError",
     "derive_api_key_introspection_url",
@@ -285,6 +302,7 @@ __all__ = [
     "make_scrape_credential_guard",
     "make_internal_token_authorizer",
     "ConfigurationError",
+    "ServiceMeta",
     # Tier 3
     "create_async_app",
     "CAPABILITIES",

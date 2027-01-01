@@ -16,6 +16,21 @@ Example::
             env_file=find_dotenv(ENV_FILE_DIR),
             env_file_encoding="utf-8",
         )
+
+A service classifies its own fields with the validation-class markers, which
+this module re-exports from ``auth-sdk-m8``::
+
+    from typing import Annotated
+
+    from pydantic import SecretStr
+    from fastapi_m8.config import ConsumerServiceSettings, number, secret_transport
+
+    class Settings(ConsumerServiceSettings):
+        WEBHOOK_SECRET: Annotated[SecretStr, secret_transport()]
+        BATCH_SIZE: Annotated[int, number(1, 500)] = 50
+
+The markers live here and not in ``fastapi_m8``: names as general as ``path``,
+``text`` or ``url`` would be ambiguous at the package root.
 """
 
 import math
@@ -25,12 +40,22 @@ from auth_sdk_m8.core.config import CommonSettings
 from auth_sdk_m8.core.consumer import ConsumerAuthMixin
 from auth_sdk_m8.core.exceptions import UnsupportedApiKeySchemaVersionError
 from auth_sdk_m8.core.setting_classes import (
+    SECRET_CLASSES,
+    SETTING_CLASSES,
     SettingClass,
+    enum,
+    fields_of_class,
     flag,
+    host,
     identifier,
     number,
+    path,
+    secret_material,
+    secret_password,
     secret_transport,
+    setting_class_of,
     structured_list,
+    structured_text,
     text,
     url,
 )
@@ -49,6 +74,35 @@ from pydantic import Field, HttpUrl, SecretStr, field_validator, model_validator
 
 from fastapi_m8._api_key import derive_api_key_introspection_url
 from fastapi_m8._issuer import IssuerRequirement
+
+__all__ = [
+    "CLIENT_ID_PATTERN",
+    "MAX_ISSUER_CHECK_SECONDS",
+    "SERVICE_TOKEN_SCOPE_VALUES",
+    "TABLES_PREFIX_PATTERN",
+    "ConsumerServiceSettings",
+    "seconds",
+    # Validation-class markers, re-exported from auth-sdk-m8
+    "SettingClass",
+    "enum",
+    "flag",
+    "host",
+    "identifier",
+    "number",
+    "path",
+    "secret_material",
+    "secret_password",
+    "secret_transport",
+    "structured_list",
+    "structured_text",
+    "text",
+    "url",
+    # Classification lookup, re-exported from auth-sdk-m8
+    "SECRET_CLASSES",
+    "SETTING_CLASSES",
+    "fields_of_class",
+    "setting_class_of",
+]
 
 #: Upper bound on the issuer-check deadline knob (seconds).
 MAX_ISSUER_CHECK_SECONDS = 120
@@ -105,7 +159,7 @@ class ConsumerServiceSettings(
 
     **Validation classes (SV-D2).** Every own field declares exactly one
     validation class next to its definition, as the SDK's classes do; the
-    settings audit (``auth_sdk_m8.testing.settings_audit``) runs over this
+    settings audit (``fastapi_m8.testing.assert_settings_audit``) runs over this
     class in the test suite. Every secret-class value is distinct from every
     other one (SV-D4), checked by ``CommonSettings`` at construction.
     """

@@ -332,8 +332,58 @@ check at construction:
   environment, so a template can never ship as a running configuration.
 
 A service that subclasses `ConsumerServiceSettings` classifies its own fields
-the same way and runs `auth_sdk_m8.testing.settings_audit.assert_settings_audit`
-over its class in its tests.
+the same way, with the markers that `fastapi_m8.config` re-exports (since
+`4.11.0`):
+
+```python
+from typing import Annotated, ClassVar
+
+from pydantic import SecretStr
+
+from fastapi_m8.config import (
+    ConsumerServiceSettings,
+    number,
+    secret_transport,
+    url,
+)
+
+
+class Settings(ConsumerServiceSettings):
+    secret_fields: ClassVar[list[str]] = [
+        *ConsumerServiceSettings.secret_fields,
+        "WEBHOOK_SECRET",
+    ]
+    secret_keys: ClassVar[list[str]] = [
+        *ConsumerServiceSettings.secret_keys,
+        "WEBHOOK_SECRET",
+    ]
+
+    WEBHOOK_SECRET: Annotated[SecretStr, secret_transport()]
+    MODEL_URL: Annotated[str, url()] = "https://models.example.com"
+    BATCH_SIZE: Annotated[int, number(1, 500)] = 50
+```
+
+| Marker | Class | Accepts |
+|---|---|---|
+| `secret_transport()` | `secret.transport` | A transport credential or signing key, in a `SecretStr` |
+| `secret_password()` | `secret.password` | A database or cache password, in a `SecretStr` |
+| `secret_material(pattern, description)` | `secret.material` | A `SecretStr` in a declared format |
+| `identifier(pattern, kind)` | `identifier` | A value that matches a pattern |
+| `url()` | `url` | An `http` or `https` URL with a host, no userinfo and no fragment |
+| `host()` | `host` | A host name, `localhost` or an IPv4 address, with an optional port |
+| `path()` | `path` | An absolute, normalized POSIX path |
+| `text(max_length)` | `text` | Bounded, printable text |
+| `number(ge, le)` | `number` | An integer in a range |
+| `seconds(gt, le)` | `number` | A float duration in a range (this package's own) |
+| `enum()` | `enum` | A closed set, given by the field's `Literal` type |
+| `flag()` | `bool` | A boolean |
+| `structured_list(check, description)` | `structured` | A list whose entries each pass `check` |
+| `structured_text(check, description)` | `structured` | A comma-separated string whose entries each pass `check` |
+
+`SettingClass(name, kind, check=...)` builds a marker for a rule of your own.
+`fields_of_class`, `setting_class_of`, `SECRET_CLASSES` and `SETTING_CLASSES`
+read a class's classification back. Run the settings audit over the service's
+class in its tests: see [Testing](#testing).
 
 ### Core / Network
 
@@ -1071,6 +1121,9 @@ control, and can be broken by an SDK change `fastapi-m8` has already absorbed.
 | `make_scrape_credential_guard` | `auth_sdk_m8.security.guards` | Build the `/metrics` scrape-credential guard |
 | `make_internal_token_authorizer` | `auth_sdk_m8.security.guards` | Build the `X-Internal-Token` `/health` detail authorizer, the `HealthConfig` default (since `4.10.0`) |
 | `ConfigurationError` | `auth_sdk_m8.core.exceptions` | The fatal configuration error `create_app()` raises at startup (since `4.10.0`) |
+| `ApiKeyPrincipal` | `auth_sdk_m8.schemas.api_key` | The principal every API-key dependency resolves to (since `4.11.0`) |
+| `ApiKeyCapabilityCeilingError` | `auth_sdk_m8.core.exceptions` | Raised by `AuthDeps.require_api_key_role()` for a role above `WRITER` (since `4.11.0`) |
+| `ServiceMeta` | `auth_sdk_m8.schemas.meta` | The `/meta` body `ConsumerServiceSettings.build_service_meta()` returns (since `4.11.0`) |
 | `ConsumerCredential` | `auth_sdk_m8.security.consumer_auth` | One service client's salted secret digest and granted scopes |
 | `ConsumerCredentialRegistry` | `auth_sdk_m8.security.consumer_auth` | Client id → credential lookup with constant-time verification |
 | `ConsumerAuthenticationError` | `auth_sdk_m8.security.consumer_auth` | Unknown client id or wrong secret (indistinguishable) |
@@ -1232,6 +1285,9 @@ Enable it with `API_KEY_INTROSPECTION_ENABLED=true` (see
 the issuer reads, so a key behaves identically at either end.
 
 ```python
+from fastapi_m8 import ApiKeyPrincipal
+
+
 # Reads only — the owner must be at least READER.
 @router.get("/items")
 async def list_items(
@@ -1636,6 +1692,27 @@ os.environ.update(TEST_ENV)  # a complete, throwaway environment
 with dotenv_lookup_disabled():
     import my_service.main  # noqa: E402,F401
 ```
+
+Run the settings audit over the service's settings class. `fastapi_m8.testing`
+re-exports it from `auth-sdk-m8` (since `4.11.0`). It fails on a field with no
+validation class, a secret field that is not a `SecretStr` or is missing from
+the secret lists, a secret visible in `repr` or a dump, and a malicious value
+that a field accepts:
+
+```python
+# tests/test_settings_audit.py
+from fastapi_m8.testing import assert_settings_audit
+
+
+def test_settings_audit() -> None:
+    # VALID: keyword arguments that build a valid Settings instance.
+    assert_settings_audit(Settings, VALID)
+```
+
+`audit_settings` returns the findings instead of raising. The separate audits
+(`audit_classification`, `audit_instance`, `audit_vectors`, `audit_environment`)
+and the published vectors (`load_settings_vectors`, `load_environment_vectors`)
+are re-exported too.
 
 Use `anyio` for async tests (required by CLAUDE.md):
 

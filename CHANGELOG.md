@@ -5,6 +5,37 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · Versioning: 
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **A consumer can classify and audit its own settings without the SDK.**
+  Every own field of a settings class needs a validation class, but the
+  markers and the audit were only importable from `auth_sdk_m8`, which a
+  consumer must not import.
+  - `fastapi_m8.config` re-exports the markers: `secret_transport`,
+    `secret_password`, `secret_material`, `identifier`, `url`, `host`, `path`,
+    `text`, `number`, `enum`, `flag`, `structured_list`, `structured_text` and
+    `SettingClass`. It also re-exports `SETTING_CLASSES`, `SECRET_CLASSES`,
+    `fields_of_class` and `setting_class_of`. The module now declares
+    `__all__`.
+  - `fastapi_m8.testing` re-exports the whole settings audit, starting with
+    `assert_settings_audit`.
+  - All are the SDK objects, not wrappers. A test fails when the SDK gains a
+    marker or an audit helper that is not passed on.
+- **`ApiKeyPrincipal`, `ApiKeyCapabilityCeilingError` and `ServiceMeta` are
+  re-exported.** The public API returns or raises these types, so a consumer
+  had to import the SDK to annotate an API-key route, catch the wiring error
+  of `require_api_key_role()` or annotate `build_service_meta()`.
+
+### Documentation
+
+- README: how to classify a service's own settings fields, with a table of
+  the markers; the settings audit in *Testing*; the new re-exports. The
+  API-key route example imports `ApiKeyPrincipal`.
+
+---
+
 ## [4.10.0] - 2027-01-01
 
 Minor release: requires `auth-sdk-m8` 3.6.2, where a structured setting can

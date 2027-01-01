@@ -3,12 +3,38 @@ Test helpers for fastapi-m8 consumer services.
 
 A consumer's test suite imports these from ``fastapi_m8.testing``, so it
 needs no ``auth_sdk_m8`` import either.
+
+:func:`dotenv_lookup_disabled` is this package's own. The settings audit is
+re-exported from ``auth-sdk-m8``; run it over the service's settings class::
+
+    from fastapi_m8.testing import assert_settings_audit
+
+    def test_settings_audit() -> None:
+        # VALID: keyword arguments that build a valid instance.
+        assert_settings_audit(Settings, VALID)
 """
 
 from collections.abc import Iterator
 from contextlib import contextmanager
 
 import auth_sdk_m8.utils.paths as _sdk_paths
+from auth_sdk_m8.testing.settings_audit import (
+    SETTINGS_VECTORS_SCHEMA_VERSION,
+    VAULT_SETTING_ERROR,
+    AuditFinding,
+    EnvironmentVector,
+    SettingsVector,
+    assert_settings_audit,
+    audit_classification,
+    audit_environment,
+    audit_instance,
+    audit_settings,
+    audit_vectors,
+    load_environment_vectors,
+    load_settings_vectors,
+    parse_environment_vectors,
+    parse_settings_vectors,
+)
 
 import fastapi_m8
 
@@ -57,4 +83,22 @@ def dotenv_lookup_disabled() -> Iterator[None]:
         setattr(_sdk_paths, "find_dotenv", saved[1])
 
 
-__all__ = ["dotenv_lookup_disabled"]
+__all__ = [
+    "dotenv_lookup_disabled",
+    # Settings audit, re-exported from auth-sdk-m8
+    "SETTINGS_VECTORS_SCHEMA_VERSION",
+    "VAULT_SETTING_ERROR",
+    "AuditFinding",
+    "EnvironmentVector",
+    "SettingsVector",
+    "assert_settings_audit",
+    "audit_classification",
+    "audit_environment",
+    "audit_instance",
+    "audit_settings",
+    "audit_vectors",
+    "load_environment_vectors",
+    "load_settings_vectors",
+    "parse_environment_vectors",
+    "parse_settings_vectors",
+]

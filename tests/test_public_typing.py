@@ -37,6 +37,8 @@ from fastapi_m8 import (
     REGISTRY,
     ApiKeyIntrospectionError,
     ApiKeyQuotaExceededError,
+    ApiKeyCapabilityCeilingError,
+    ApiKeyPrincipal,
     AppLifecycle,
     AuthDeps,
     AuthEventStreamClient,
@@ -87,8 +89,9 @@ from fastapi_m8 import (
     make_scrape_credential_guard,
     render_metrics,
 )
-from fastapi_m8.testing import dotenv_lookup_disabled
-from auth_sdk_m8.schemas.api_key import ApiKeyPrincipal
+from fastapi_m8 import ServiceMeta
+from fastapi_m8.config import SettingClass, number, seconds
+from fastapi_m8.testing import AuditFinding, audit_settings, dotenv_lookup_disabled
 
 
 def build(settings: ConsumerServiceSettings) -> AuthDeps:
@@ -204,11 +207,37 @@ def use_startup_error(exc: BaseException) -> bool:
     return isinstance(exc, error)
 
 
+def use_capability_ceiling(exc: BaseException) -> bool:
+    """require_api_key_role's wiring error is a ValueError subclass."""
+    error: type[ValueError] = ApiKeyCapabilityCeilingError
+    return isinstance(exc, error)
+
+
+def use_service_meta(settings: ConsumerServiceSettings) -> ServiceMeta:
+    """build_service_meta returns a type a consumer can name."""
+    return settings.build_service_meta()
+
+
+def use_setting_classes() -> list[SettingClass]:
+    """The markers are typed SettingClass factories."""
+    return [number(1, 10), seconds(0, 60)]
+
+
+def use_settings_audit(settings: type[ConsumerServiceSettings]) -> list[AuditFinding]:
+    """The re-exported audit returns typed findings."""
+    return audit_settings(settings, {})
+
+
 def use_dotenv_stub() -> None:
     """The test helper is a context manager."""
     with dotenv_lookup_disabled():
         pass
 '''
+
+
+def test_the_typed_surface_needs_no_sdk_import() -> None:
+    """A consumer names every type of the public API through fastapi_m8."""
+    assert "auth_sdk_m8" not in _TYPING_SNIPPET
 
 
 def test_documented_public_surface_type_checks(tmp_path: Path) -> None:
@@ -252,6 +281,9 @@ _SDK_REEXPORTS: dict[str, str] = {
     "make_scrape_credential_guard": "auth_sdk_m8.security.guards",
     "make_internal_token_authorizer": "auth_sdk_m8.security.guards",
     "ConfigurationError": "auth_sdk_m8.core.exceptions",
+    "ApiKeyCapabilityCeilingError": "auth_sdk_m8.core.exceptions",
+    "ApiKeyPrincipal": "auth_sdk_m8.schemas.api_key",
+    "ServiceMeta": "auth_sdk_m8.schemas.meta",
     "ConsumerCredential": "auth_sdk_m8.security.consumer_auth",
     "ConsumerCredentialRegistry": "auth_sdk_m8.security.consumer_auth",
     "ConsumerAuthenticationError": "auth_sdk_m8.security.consumer_auth",
