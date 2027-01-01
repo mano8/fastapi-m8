@@ -5,6 +5,39 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · Versioning: 
 
 ---
 
+## [4.10.0] - Unreleased
+
+Minor release in progress (`X22`): requires `auth-sdk-m8` 3.6.2, where a
+structured setting can come from `<FIELD>_FILE` and a `<FIELD>_FILE` key may
+sit in the `.env` file. Consumers get both through `ConsumerServiceSettings`,
+with no `auth_sdk_m8` import and no code change. Later changes of this
+release add to this entry; the release dates it.
+
+### Fixed
+
+- **A structured setting can come from `<FIELD>_FILE`** (through
+  `auth-sdk-m8` 3.6.2). The file's contents are read like the same text in
+  `<FIELD>`: a mapping, list or model setting holds JSON, and `ALLOWED_HOSTS`
+  keeps its comma form. Before, the text reached validation as a string and
+  refused startup. Invalid JSON refuses startup with a message that names the
+  key and never echoes the contents.
+- **A `<FIELD>_FILE` key may sit in the `.env` file** (through `auth-sdk-m8`
+  3.6.2). A stack that passes its env file with `env_file:` and also mounts it
+  as `.env` no longer stops on `Extra inputs are not permitted` for a `_FILE`
+  key. The `.env` one comes first, as for plain values. A misspelt `_FILE`
+  key is still refused.
+
+### Changed
+
+- `auth-sdk-m8` floor `>=3.6.2,<4.0.0` with the `issuer` extra
+  (`pyproject.toml`); `constraints.txt` and `constraints-all.txt` pin `3.6.2`
+  (its dependency metadata is unchanged from `3.6.1`).
+- `COMPAT_MATRIX` row `4.10` → `auth-sdk-m8>=3.6.2,<4.0.0`; README
+  Compatibility row `4.10.0`. The `4.9` row keeps the `3.6.1` floor that
+  `4.9.0` shipped with.
+
+---
+
 ## [4.9.0] - 2026-12-24
 
 Minor release: a consumer can declare the token issuer it accepts and refuse
