@@ -172,6 +172,10 @@ COMPAT_MATRIX: dict[str, dict[str, str]] = {
     # wall-clock time, a non-ASCII plain-http host refused. The floor is the
     # pyproject floor. See CHANGELOG.
     "4.9": {"auth-sdk-m8": ">=3.6.1,<4.0.0"},
+    # 4.10 requires auth-sdk-m8 3.6.2, where a structured setting can come
+    # from <FIELD>_FILE and a <FIELD>_FILE key may sit in the .env file. The
+    # floor is the pyproject floor. See CHANGELOG.
+    "4.10": {"auth-sdk-m8": ">=3.6.2,<4.0.0"},
 }
 
 # The SDK extras fastapi-m8 depends on, as pyproject.toml declares them; used in
