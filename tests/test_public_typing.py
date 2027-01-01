@@ -44,6 +44,7 @@ from fastapi_m8 import (
     BareApiKeyDependency,
     BaseController,
     COMPAT_MATRIX,
+    ConfigurationError,
     ConsumerAuthenticationError,
     ConsumerCredential,
     ConsumerCredentialRegistry,
@@ -82,9 +83,11 @@ from fastapi_m8 import (
     find_dotenv,
     has_minimum_role,
     has_superuser_privileges,
+    make_internal_token_authorizer,
     make_scrape_credential_guard,
     render_metrics,
 )
+from fastapi_m8.testing import dotenv_lookup_disabled
 from auth_sdk_m8.schemas.api_key import ApiKeyPrincipal
 
 
@@ -188,6 +191,23 @@ def use_schema_and_model_primitives() -> tuple[str, bool]:
     matched = ValidationConstants.KEY_REGEX.match(message.msg) is not None
     assert controller is not None and mixin is not None and wrapper.success
     return str(dotenv), matched
+
+
+def use_health_detail_authorizer(secret: str | None) -> HealthConfig:
+    """The built-in X-Internal-Token detail authorizer, composed explicitly."""
+    return HealthConfig(detail_authorizer=make_internal_token_authorizer(secret))
+
+
+def use_startup_error(exc: BaseException) -> bool:
+    """create_app's fatal-configuration error is a RuntimeError subclass."""
+    error: type[RuntimeError] = ConfigurationError
+    return isinstance(exc, error)
+
+
+def use_dotenv_stub() -> None:
+    """The test helper is a context manager."""
+    with dotenv_lookup_disabled():
+        pass
 '''
 
 
@@ -230,6 +250,8 @@ _SDK_REEXPORTS: dict[str, str] = {
     "find_dotenv": "auth_sdk_m8.utils.paths",
     "REGISTRY": "auth_sdk_m8.observability.metrics",
     "make_scrape_credential_guard": "auth_sdk_m8.security.guards",
+    "make_internal_token_authorizer": "auth_sdk_m8.security.guards",
+    "ConfigurationError": "auth_sdk_m8.core.exceptions",
     "ConsumerCredential": "auth_sdk_m8.security.consumer_auth",
     "ConsumerCredentialRegistry": "auth_sdk_m8.security.consumer_auth",
     "ConsumerAuthenticationError": "auth_sdk_m8.security.consumer_auth",

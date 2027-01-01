@@ -1069,6 +1069,8 @@ control, and can be broken by an SDK change `fastapi-m8` has already absorbed.
 | `render_metrics` | `auth_sdk_m8.observability.metrics` | Render the Prometheus exposition payload |
 | `REGISTRY` | `auth_sdk_m8.observability.metrics` | The shared Prometheus collector registry `render_metrics` renders |
 | `make_scrape_credential_guard` | `auth_sdk_m8.security.guards` | Build the `/metrics` scrape-credential guard |
+| `make_internal_token_authorizer` | `auth_sdk_m8.security.guards` | Build the `X-Internal-Token` `/health` detail authorizer, the `HealthConfig` default (since `4.10.0`) |
+| `ConfigurationError` | `auth_sdk_m8.core.exceptions` | The fatal configuration error `create_app()` raises at startup (since `4.10.0`) |
 | `ConsumerCredential` | `auth_sdk_m8.security.consumer_auth` | One service client's salted secret digest and granted scopes |
 | `ConsumerCredentialRegistry` | `auth_sdk_m8.security.consumer_auth` | Client id → credential lookup with constant-time verification |
 | `ConsumerAuthenticationError` | `auth_sdk_m8.security.consumer_auth` | Unknown client id or wrong secret (indistinguishable) |
@@ -1090,7 +1092,9 @@ from fastapi_m8 import (
     find_dotenv,
     has_minimum_role,
     has_superuser_privileges,
+    make_internal_token_authorizer,
     make_scrape_credential_guard,
+    ConfigurationError,
     render_metrics,
 )
 ```
@@ -1612,6 +1616,25 @@ def client(settings):
     router = APIRouter()
     app = create_app(settings, router)
     return TestClient(app)
+```
+
+A suite that imports the service itself, whose settings class calls
+`find_dotenv` in its class body, imports it inside
+`fastapi_m8.testing.dotenv_lookup_disabled()` (since `4.10.0`). `find_dotenv`
+raises when no `.env` file exists up the tree, which is always true on a CI
+runner. Inside the block it finds none and returns `""`, so every value comes
+from the environment the suite sets first. The test suite needs no
+`auth_sdk_m8` import:
+
+```python
+# tests/conftest.py
+import os
+
+from fastapi_m8.testing import dotenv_lookup_disabled
+
+os.environ.update(TEST_ENV)  # a complete, throwaway environment
+with dotenv_lookup_disabled():
+    import my_service.main  # noqa: E402,F401
 ```
 
 Use `anyio` for async tests (required by CLAUDE.md):

@@ -52,6 +52,11 @@ directly)::
     from fastapi_m8 import TimestampMixin, UserModel, ValidationConstants
     from fastapi_m8 import find_dotenv, render_metrics, REGISTRY
     from fastapi_m8 import make_scrape_credential_guard
+    from fastapi_m8 import make_internal_token_authorizer, ConfigurationError
+
+Test helpers (``fastapi_m8.testing``)::
+
+    from fastapi_m8.testing import dotenv_lookup_disabled
 
 ``BaseController`` and ``TimestampMixin`` are the only two of those that need
 the ``[db]`` extra; both are resolved lazily — see ``__getattr__`` below.
@@ -69,6 +74,7 @@ from typing import TYPE_CHECKING, Any
 # never a direct auth-sdk-m8 dependency.
 from auth_sdk_m8 import has_superuser_privileges
 from auth_sdk_m8.authorization import has_minimum_role
+from auth_sdk_m8.core.exceptions import ConfigurationError
 from auth_sdk_m8.issuer import (
     ISSUER_IDENTITY_MISMATCH,
     ISSUER_META_INVALID,
@@ -93,7 +99,10 @@ from auth_sdk_m8.security.consumer_auth import (
     ConsumerCredentialRegistry,
     ConsumerScopeError,
 )
-from auth_sdk_m8.security.guards import make_scrape_credential_guard
+from auth_sdk_m8.security.guards import (
+    make_internal_token_authorizer,
+    make_scrape_credential_guard,
+)
 from auth_sdk_m8.utils.paths import find_dotenv
 
 from fastapi_m8._api_key import (
@@ -274,6 +283,8 @@ __all__ = [
     "render_metrics",
     "REGISTRY",
     "make_scrape_credential_guard",
+    "make_internal_token_authorizer",
+    "ConfigurationError",
     # Tier 3
     "create_async_app",
     "CAPABILITIES",

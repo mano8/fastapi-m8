@@ -8,8 +8,7 @@ Example::
 
     from pathlib import Path
     from pydantic_settings import SettingsConfigDict
-    from fastapi_m8 import ConsumerServiceSettings
-    from auth_sdk_m8.utils.paths import find_dotenv
+    from fastapi_m8 import ConsumerServiceSettings, find_dotenv
 
     class Settings(ConsumerServiceSettings):
         ENV_FILE_DIR = Path(__file__).resolve().parent
