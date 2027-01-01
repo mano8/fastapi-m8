@@ -10,8 +10,29 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) · Versioning: 
 Minor release in progress (`X22`): requires `auth-sdk-m8` 3.6.2, where a
 structured setting can come from `<FIELD>_FILE` and a `<FIELD>_FILE` key may
 sit in the `.env` file. Consumers get both through `ConsumerServiceSettings`,
-with no `auth_sdk_m8` import and no code change. Later changes of this
-release add to this entry; the release dates it.
+with no `auth_sdk_m8` import and no code change. It also re-exports the two
+SDK names consumers still imported directly and adds a test helper, so a
+service and its test suite need no `auth_sdk_m8` import. Later changes of
+this release add to this entry; the release dates it.
+
+### Added
+
+- **`ConfigurationError` and `make_internal_token_authorizer` are
+  re-exported.**
+  - `create_app()` raises `ConfigurationError` on a fatal misconfiguration,
+    and a service can now catch it without importing the SDK.
+  - `make_internal_token_authorizer` builds the `X-Internal-Token` `/health`
+    detail authorizer that `HealthConfig` uses by default, so a service can
+    compose it explicitly.
+  - Both are the SDK objects, not wrappers.
+- **`fastapi_m8.testing.dotenv_lookup_disabled()`.** Inside this context
+  manager, `find_dotenv` finds no `.env` file and returns `""`. A test suite
+  can then import its service, whose settings class calls `find_dotenv` at
+  import, from a complete test environment on a runner with no `.env` file.
+  - It replaces both `fastapi_m8.find_dotenv` and the SDK function, and
+    restores them on exit, also when the block raises.
+  - Before, each consumer patched `auth_sdk_m8.utils.paths.find_dotenv`
+    itself, before its first `fastapi_m8` import.
 
 ### Fixed
 
@@ -35,6 +56,13 @@ release add to this entry; the release dates it.
 - `COMPAT_MATRIX` row `4.10` → `auth-sdk-m8>=3.6.2,<4.0.0`; README
   Compatibility row `4.10.0`. The `4.9` row keeps the `3.6.1` floor that
   `4.9.0` shipped with.
+
+### Documentation
+
+- The `ConsumerServiceSettings` docstring example imports `find_dotenv` from
+  `fastapi_m8`, not from `auth_sdk_m8.utils.paths`.
+- README: the two new re-exports in the re-export table, and
+  `dotenv_lookup_disabled()` in *Testing*.
 
 ---
 
